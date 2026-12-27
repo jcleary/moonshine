@@ -1,0 +1,14 @@
+# personal or local only
+private/
+data/*.json
+config.local.json
+.dev.vars
+worker/.dev.vars
+.env.local
+*.local.env
+# build output
+node_modules/
+dist/
+target/
+.wrangler/
+src-tauri/gen/

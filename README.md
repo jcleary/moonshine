@@ -1,0 +1,35 @@
+# Moonshine
+
+A single-user productivity app for people who juggle several clients: a morning email briefing across several inboxes, a to-do list and board, a time tracker that stops when you step away, hours and FreeAgent invoicing, meeting notes named after your calendar, and a light CRM. Native on macOS and Android (Tauri 2), synced through Cloudflare Workers + D1, offline-first.
+
+This repository is being rebuilt from a working prototype with Claude Code. Start with `CLAUDE.md` and `docs/PLAN.md`.
+
+## Docs
+- `docs/PLAN.md`: decisions, open questions and phases.
+- `docs/SPEC.md`: what every screen does.
+- `docs/DATA_MODEL.md`: collections, D1 schema, sync protocol.
+- `docs/CONFIG.md`: personal configuration (accounts, owner, FreeAgent) and secrets.
+- `docs/INTEGRATIONS.md`: Composio and FreeAgent calls (Work Log is now local, see DATA_MODEL.md).
+- `docs/DESKTOP.md`: macOS-only features and their Tauri port.
+- `docs/BRIEFING_TASK.md`: the morning briefing job.
+
+## Getting started (owner)
+1. Unzip this pack into a new GitHub repo (public is fine; nothing personal is in it).
+2. Unzip the **private pack** into `private/` (gitignored): it holds the legacy app, its tests and a filled-in `config.local.json` to move to the repo root.
+3. In the legacy app, Today tab, click **Export all data (JSON)** and move the file into `data/` (gitignored).
+4. Install Node 22+, Rust (rustup), Xcode, Android Studio (phase 6) and `npm i -g wrangler`; run `wrangler login`.
+5. Before phase 4: connect every account from your config in Composio and create a Composio API key.
+6. Run `claude` in the repo: "Read CLAUDE.md and docs/PLAN.md, then do phase 0 and phase 1."
+
+## Running locally (phase 0/1)
+1. `npm install` at the repo root (npm workspaces: `packages/shared`, `packages/web`, `worker`, `scripts/import`).
+2. `npm run build` and `npm run test` run every workspace's type check and Vitest suite.
+3. `cp worker/.dev.vars.example worker/.dev.vars` and set a real `ADMIN_SECRET` (used to issue device-pairing codes; never commit this file).
+4. `cd worker && npx wrangler d1 migrations apply moonshine --local` creates the local D1 schema (no Cloudflare account or network needed).
+5. Copy `private/config.local.json` to the repo root and `npm run import:data` to load it (and `data/daily-desk-export-*.json`, if present) into that local database.
+6. `cd worker && npx wrangler dev` serves `/health`, `/auth/pair-code`, `/auth/device`, `/sync` against the local database.
+
+Creating the real Cloudflare D1 database (`wrangler d1 create`) and deploying the Worker are separate, deliberate steps — ask before doing either.
+
+## Licence
+MIT. See `LICENSE`.

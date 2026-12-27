@@ -1,0 +1,41 @@
+{
+  "owner": { "name": "Alex Example", "aliases": ["Alex", "AE"], "timezone": "Europe/London" },
+  "accounts": [
+    {
+      "key": "personal", "label": "Personal", "provider": "gmail",
+      "email": "alex@example.com",
+      "composio": { "mail": "personal-gmail", "calendar": "personal-calendar" },
+      "calendarId": "primary",
+      "webMailUrl": "https://mail.google.com/mail/?authuser={email}#all/{threadId}"
+    },
+    {
+      "key": "clientb", "label": "Client B", "provider": "gmail",
+      "email": "alex@client-b.example",
+      "composio": { "mail": "client-b-gmail", "calendar": "client-b-calendar" },
+      "calendarId": "primary",
+      "webMailUrl": "https://mail.google.com/mail/?authuser={email}#all/{threadId}"
+    },
+    {
+      "key": "clienta", "label": "Client A", "provider": "outlook",
+      "email": "alex@client-a.example",
+      "composio": { "mail": "client-a-outlook", "calendar": "client-a-outlook" }
+    }
+  ],
+  "freeagent": {
+    "subdomain": "yourcompany",
+    "composio": "freeagent",
+    "clients": [
+      { "workLogCompanyId": 1, "contactName": "Client A Ltd" },
+      { "workLogCompanyId": 2, "contactName": "Client B Ltd" }
+    ],
+    "invoiceDefaults": {
+      "paymentTermsDays": 14,
+      "comments": "Professional services",
+      "itemDescription": "Week commencing {d}/{m}/{yyyy}"
+    }
+  },
+  "briefing": { "opsGroups": ["Client A", "Client B", "Own company and personal"], "chatSpaces": [] },
+  "notes": { "meetingLookaheadMinutes": 10 },
+  "timer": { "idleMinutes": 10 },
+  "chrome": { "reuseTab": true }
+}
