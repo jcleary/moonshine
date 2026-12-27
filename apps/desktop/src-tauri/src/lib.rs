@@ -116,6 +116,7 @@ pub fn run() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_sql::Builder::default().add_migrations("sqlite:moonshine.db", sql_migrations()).build())
+        .plugin(tauri_plugin_autostart::Builder::new().build())
         .invoke_handler(tauri::generate_handler![get_device_token, set_device_token, probe_idle, open_in_chrome_tab])
         .setup(|app| {
             #[cfg(target_os = "macos")]

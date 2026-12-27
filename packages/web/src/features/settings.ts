@@ -5,6 +5,7 @@
 // Also manages companies/{id} (name + hourly rate): nothing else creates
 // them now that Work Log is retired as a separate connector (PLAN.md open
 // decision 1), so this is the only place to add one.
+import { isTauri } from "@tauri-apps/api/core";
 import { parseConfig } from "@moonshine/shared";
 import { addCompany, type Company, deleteCompany, updateCompany, watchCompanies } from "./timer/shared.js";
 import { esc } from "../shared/esc.js";
@@ -14,6 +15,9 @@ export async function renderSettings(root: HTMLElement): Promise<() => void> {
   const snap = await db.doc("settings/config").get();
   const current = snap.exists ? snap.data() : {};
   let companies: Company[] = [];
+  const desktop = isTauri();
+  const autostart = desktop ? await import("@tauri-apps/plugin-autostart") : null;
+  const autostartOn = autostart ? await autostart.isEnabled() : false;
 
   root.innerHTML = `
     <div class="wrap">
@@ -38,6 +42,18 @@ export async function renderSettings(root: HTMLElement): Promise<() => void> {
           <button class="pill dark" type="submit">+ Add</button>
         </form>
       </section>
+
+      ${
+        desktop
+          ? `<section class="card white" style="max-width:720px;margin:24px auto">
+        <h2>Desktop</h2>
+        <label class="row" style="gap:10px;align-items:center">
+          <input type="checkbox" id="autostart" ${autostartOn ? "checked" : ""}>
+          Start Moonshine at login
+        </label>
+      </section>`
+          : ""
+      }
     </div>`;
 
   const $ = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
@@ -112,6 +128,11 @@ export async function renderSettings(root: HTMLElement): Promise<() => void> {
   root.addEventListener("change", (e) => void onCompanyChange(e));
   root.addEventListener("click", (e) => void onCompanyClick(e));
   $("#addCompanyForm").addEventListener("submit", (e) => void onAddCompany(e));
+
+  root.querySelector("#autostart")?.addEventListener("change", (e) => {
+    const on = (e.target as HTMLInputElement).checked;
+    void (on ? autostart!.enable() : autostart!.disable());
+  });
 
   const stopCompanies = watchCompanies((c) => {
     companies = c;
