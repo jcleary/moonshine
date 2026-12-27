@@ -9,7 +9,9 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@moonshine/shared": "*"
+    "@moonshine/shared": "*",
+    "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/plugin-sql": "^2.7.0"
   },
   "devDependencies": {
     "fake-indexeddb": "^6.2.9",

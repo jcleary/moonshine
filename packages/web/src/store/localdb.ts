@@ -1,15 +1,12 @@
-// A thin client over IndexedDB shaped like the legacy app's `db.doc()` /
-// `db.collection()` API (CLAUDE.md "keep the legacy db.doc(path) /
-// db.collection(name) shape ... as a thin client over the local store, so
-// ported UI code barely changes"). Every write also queues an outbox op for
-// the sync engine (store/sync.ts). Collections are small (one person's data),
-// so each is held fully in memory once loaded; IndexedDB is just the
-// durable copy.
-
-const DB_NAME = "moonshine";
-const DB_VERSION = 1;
-const DOCS_STORE = "docs";
-const OUTBOX_STORE = "outbox";
+// A thin client shaped like the legacy app's `db.doc()` / `db.collection()`
+// API (CLAUDE.md "keep the legacy db.doc(path) / db.collection(name) shape
+// ... as a thin client over the local store, so ported UI code barely
+// changes"). Every write also queues an outbox op for the sync engine
+// (store/sync.ts). Collections are small (one person's data), so each is
+// held fully in memory once loaded; the backend below is just the durable
+// copy: IndexedDB in a browser, SQLite (via the Tauri SQL plugin) inside
+// the desktop app (CLAUDE.md "local SQLite database (Tauri SQL plugin)").
+import { isTauri } from "@tauri-apps/api/core";
 
 export interface DocRecord {
   path: string; // `${collection}/${id}`
@@ -29,11 +26,25 @@ export interface OutboxOp {
   deleted: boolean;
 }
 
-let dbPromise: Promise<IDBDatabase> | null = null;
+/** What the generic cache/query logic below needs from durable storage. */
+export interface StoreBackend {
+  getAllDocs(): Promise<DocRecord[]>;
+  putDoc(record: DocRecord): Promise<void>;
+  getAllOutbox(): Promise<OutboxOp[]>;
+  putOutbox(op: Omit<OutboxOp, "opId">): Promise<number>;
+  deleteOutbox(opId: number): Promise<void>;
+}
 
-function openDb(): Promise<IDBDatabase> {
-  if (!dbPromise) {
-    dbPromise = new Promise((resolve, reject) => {
+const DB_NAME = "moonshine";
+const DB_VERSION = 1;
+const DOCS_STORE = "docs";
+const OUTBOX_STORE = "outbox";
+
+let idbPromise: Promise<IDBDatabase> | null = null;
+
+function openIdb(): Promise<IDBDatabase> {
+  if (!idbPromise) {
+    idbPromise = new Promise((resolve, reject) => {
       const req = indexedDB.open(DB_NAME, DB_VERSION);
       req.onupgradeneeded = () => {
         const db = req.result;
@@ -49,7 +60,7 @@ function openDb(): Promise<IDBDatabase> {
       req.onerror = () => reject(req.error);
     });
   }
-  return dbPromise;
+  return idbPromise;
 }
 
 function reqToPromise<T>(req: IDBRequest<T>): Promise<T> {
@@ -59,25 +70,38 @@ function reqToPromise<T>(req: IDBRequest<T>): Promise<T> {
   });
 }
 
-async function idbGetAll(store: string): Promise<unknown[]> {
-  const db = await openDb();
-  const tx = db.transaction(store, "readonly");
-  return reqToPromise(tx.objectStore(store).getAll());
+const indexedDbBackend: StoreBackend = {
+  async getAllDocs() {
+    const db = await openIdb();
+    return reqToPromise(db.transaction(DOCS_STORE, "readonly").objectStore(DOCS_STORE).getAll());
+  },
+  async putDoc(record) {
+    const db = await openIdb();
+    await reqToPromise(db.transaction(DOCS_STORE, "readwrite").objectStore(DOCS_STORE).put(record));
+  },
+  async getAllOutbox() {
+    const db = await openIdb();
+    return reqToPromise(db.transaction(OUTBOX_STORE, "readonly").objectStore(OUTBOX_STORE).getAll());
+  },
+  async putOutbox(op) {
+    const db = await openIdb();
+    return reqToPromise(db.transaction(OUTBOX_STORE, "readwrite").objectStore(OUTBOX_STORE).put(op)) as Promise<number>;
+  },
+  async deleteOutbox(opId) {
+    const db = await openIdb();
+    await reqToPromise(db.transaction(OUTBOX_STORE, "readwrite").objectStore(OUTBOX_STORE).delete(opId));
+  },
+};
+
+let backendPromise: Promise<StoreBackend> | null = null;
+function getBackend(): Promise<StoreBackend> {
+  if (!backendPromise) {
+    backendPromise = isTauri() ? import("./sqlite-backend.js").then((m) => m.sqliteBackend) : Promise.resolve(indexedDbBackend);
+  }
+  return backendPromise;
 }
 
-async function idbPut(store: string, value: unknown): Promise<IDBValidKey> {
-  const db = await openDb();
-  const tx = db.transaction(store, "readwrite");
-  return reqToPromise(tx.objectStore(store).put(value));
-}
-
-async function idbDelete(store: string, key: IDBValidKey): Promise<void> {
-  const db = await openDb();
-  const tx = db.transaction(store, "readwrite");
-  await reqToPromise(tx.objectStore(store).delete(key));
-}
-
-// In-memory mirror of the `docs` store, loaded once and kept live.
+// In-memory mirror of the docs store, loaded once and kept live.
 const cache = new Map<string, Map<string, DocRecord>>();
 let cacheLoaded: Promise<void> | null = null;
 const listeners = new Map<string, Set<() => void>>();
@@ -85,7 +109,8 @@ const listeners = new Map<string, Set<() => void>>();
 async function ensureCacheLoaded(): Promise<void> {
   if (!cacheLoaded) {
     cacheLoaded = (async () => {
-      const rows = (await idbGetAll(DOCS_STORE)) as DocRecord[];
+      const backend = await getBackend();
+      const rows = await backend.getAllDocs();
       for (const row of rows) {
         getCollectionMap(row.collection).set(row.id, row);
       }
@@ -125,12 +150,12 @@ export function setLocalWriteHook(fn: () => void): void {
 
 async function writeDoc(collection: string, id: string, data: Record<string, unknown> | null, deleted: boolean): Promise<void> {
   await ensureCacheLoaded();
+  const backend = await getBackend();
   const now = Date.now();
   const record: DocRecord = { path: `${collection}/${id}`, collection, id, data, updatedAt: now, deleted };
-  await idbPut(DOCS_STORE, record);
+  await backend.putDoc(record);
   getCollectionMap(collection).set(id, record);
-  const opId = (await idbPut(OUTBOX_STORE, { collection, id, data, updatedAt: now, deleted })) as number;
-  void opId;
+  await backend.putOutbox({ collection, id, data, updatedAt: now, deleted });
   notify(collection);
   onLocalWrite?.();
 }
@@ -138,8 +163,9 @@ async function writeDoc(collection: string, id: string, data: Record<string, unk
 /** Applies a doc pulled from the server, or a tombstone override after a rejected push. Never re-queues an outbox op. */
 export async function applyRemoteDoc(collection: string, id: string, data: Record<string, unknown> | null, updatedAt: number, deleted: boolean): Promise<void> {
   await ensureCacheLoaded();
+  const backend = await getBackend();
   const record: DocRecord = { path: `${collection}/${id}`, collection, id, data, updatedAt, deleted };
-  await idbPut(DOCS_STORE, record);
+  await backend.putDoc(record);
   getCollectionMap(collection).set(id, record);
   notify(collection);
 }
@@ -150,11 +176,12 @@ export function getLocalDoc(collection: string, id: string): DocRecord | undefin
 
 export async function readOutbox(): Promise<OutboxOp[]> {
   await ensureCacheLoaded();
-  return (await idbGetAll(OUTBOX_STORE)) as OutboxOp[];
+  return (await getBackend()).getAllOutbox();
 }
 
 export async function removeOutboxOps(opIds: number[]): Promise<void> {
-  await Promise.all(opIds.map((id) => idbDelete(OUTBOX_STORE, id)));
+  const backend = await getBackend();
+  await Promise.all(opIds.map((id) => backend.deleteOutbox(id)));
 }
 
 export interface DocSnapshot {
