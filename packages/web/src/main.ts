@@ -1,0 +1,65 @@
+import "./styles/base.css";
+import { renderPairing } from "./features/pairing.js";
+import { renderPlaceholder } from "./features/placeholder.js";
+import { renderSettings } from "./features/settings.js";
+import { getDeviceToken, startSyncLoop } from "./store/sync.js";
+
+const TABS = [
+  { hash: "", id: "tabToday", view: "today", label: "Today" },
+  { hash: "#board", id: "tabBoard", view: "board", label: "Board" },
+  { hash: "#hours", id: "tabHours", view: "hours", label: "Hours" },
+  { hash: "#notes", id: "tabNotes", view: "notes", label: "Notes" },
+  { hash: "#people", id: "tabPeople", view: "people", label: "People" },
+  { hash: "#settings", id: "tabSettings", view: "settings", label: "Settings" },
+];
+
+function currentView(): string {
+  const hash = location.hash;
+  return TABS.find((t) => t.hash === hash)?.view ?? "today";
+}
+
+function shellHtml(): string {
+  return `
+    <header class="top">
+      <div class="mark" aria-hidden="true">MS</div>
+      <span class="brand">Moonshine</span>
+      <nav class="tabs" aria-label="Views">
+        ${TABS.map((t) => `<a href="${t.hash || "#"}" id="${t.id}">${t.label}</a>`).join("")}
+      </nav>
+      <span class="status" id="status">Loading…</span>
+    </header>
+    <div id="view"></div>`;
+}
+
+async function route(): Promise<void> {
+  const view = currentView();
+  for (const t of TABS) {
+    document.getElementById(t.id)?.setAttribute("aria-current", t.view === view ? "page" : "false");
+  }
+
+  const container = document.getElementById("view")!;
+  if (!getDeviceToken() && view !== "settings") {
+    renderPairing(container, () => {
+      setStatus("Synced");
+      startSyncLoop();
+      route();
+    });
+    return;
+  }
+  if (view === "settings") {
+    await renderSettings(container);
+    return;
+  }
+  renderPlaceholder(container, TABS.find((t) => t.view === view)!.label);
+}
+
+function setStatus(text: string): void {
+  document.getElementById("status")!.textContent = text;
+}
+
+const app = document.querySelector<HTMLDivElement>("#app")!;
+app.innerHTML = shellHtml();
+window.addEventListener("hashchange", route);
+route();
+setStatus(getDeviceToken() ? "Synced" : "Not paired");
+if (getDeviceToken()) startSyncLoop();
