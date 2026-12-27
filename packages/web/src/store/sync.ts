@@ -1,7 +1,10 @@
 // The sync engine: flushes the local outbox to the Worker, then pulls new
-// docs, per docs/DATA_MODEL.md "Sync protocol". Device pairing and the
-// bearer token are device-only state (kept in localStorage for now; the
-// Tauri shell moves them to the Keychain in phase 3).
+// docs, per docs/DATA_MODEL.md "Sync protocol". The bearer token is
+// device-only, security-sensitive state: localStorage in a browser, the
+// OS Keychain (via a Rust `keyring` command) inside the desktop app
+// (CLAUDE.md "Per-device bearer tokens ... stored in the OS keychain").
+// The sync cursor isn't sensitive, so it stays in localStorage everywhere.
+import { isTauri } from "@tauri-apps/api/core";
 import { shouldApplyPulledDoc } from "@moonshine/shared";
 import { applyRemoteDoc, getLocalDoc, readOutbox, removeOutboxOps, setLocalWriteHook } from "./localdb.js";
 
@@ -16,12 +19,34 @@ export function apiBase(): string {
   return (import.meta.env.VITE_API_BASE as string | undefined) ?? "http://127.0.0.1:8787";
 }
 
-export function getDeviceToken(): string | null {
-  return localStorage.getItem(TOKEN_KEY);
+interface TokenBackend {
+  get(): Promise<string | null>;
+  set(token: string): Promise<void>;
 }
 
-function setDeviceToken(token: string): void {
-  localStorage.setItem(TOKEN_KEY, token);
+const localStorageTokenBackend: TokenBackend = {
+  async get() {
+    return localStorage.getItem(TOKEN_KEY);
+  },
+  async set(token) {
+    localStorage.setItem(TOKEN_KEY, token);
+  },
+};
+
+let tokenBackendPromise: Promise<TokenBackend> | null = null;
+function getTokenBackend(): Promise<TokenBackend> {
+  if (!tokenBackendPromise) {
+    tokenBackendPromise = isTauri() ? import("./keychain.js").then((m) => m.keychainTokenBackend) : Promise.resolve(localStorageTokenBackend);
+  }
+  return tokenBackendPromise;
+}
+
+export async function getDeviceToken(): Promise<string | null> {
+  return (await getTokenBackend()).get();
+}
+
+async function setDeviceToken(token: string): Promise<void> {
+  await (await getTokenBackend()).set(token);
 }
 
 function getSeq(): number {
@@ -33,7 +58,7 @@ function setSeq(seq: number): void {
 }
 
 async function api(path: string, init?: RequestInit): Promise<Response> {
-  const token = getDeviceToken();
+  const token = await getDeviceToken();
   const headers = new Headers(init?.headers);
   if (token) headers.set("Authorization", `Bearer ${token}`);
   return fetch(`${apiBase()}${path}`, { ...init, headers });
@@ -48,7 +73,7 @@ export async function pairDevice(code: string, name: string): Promise<void> {
   });
   if (!res.ok) throw new Error("Pairing failed: " + (await res.text()));
   const { token } = (await res.json()) as { token: string };
-  setDeviceToken(token);
+  await setDeviceToken(token);
 }
 
 interface RemoteDoc {
@@ -68,7 +93,7 @@ async function applyPulledDoc(doc: RemoteDoc, pendingOutbox: Map<string, { updat
 }
 
 export async function flushOutbox(): Promise<void> {
-  if (!getDeviceToken()) return;
+  if (!(await getDeviceToken())) return;
   let ops = await readOutbox();
   while (ops.length) {
     const batch = ops.slice(0, PUSH_BATCH);
@@ -88,7 +113,7 @@ export async function flushOutbox(): Promise<void> {
 }
 
 export async function pullOnce(): Promise<void> {
-  if (!getDeviceToken()) return;
+  if (!(await getDeviceToken())) return;
   const pendingOutbox = new Map((await readOutbox()).map((op) => [`${op.collection}/${op.id}`, { updatedAt: op.updatedAt }]));
   let since = getSeq();
   for (;;) {

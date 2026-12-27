@@ -50,7 +50,7 @@ async function route(): Promise<void> {
   }
 
   const container = document.getElementById("view")!;
-  if (!getDeviceToken() && view !== "settings") {
+  if (!(await getDeviceToken()) && view !== "settings") {
     renderPairing(container, () => {
       setStatus("Synced");
       startSyncLoop();
@@ -96,6 +96,9 @@ function setStatus(text: string): void {
 const app = document.querySelector<HTMLDivElement>("#app")!;
 app.innerHTML = shellHtml();
 window.addEventListener("hashchange", route);
-route();
-setStatus(getDeviceToken() ? "Synced" : "Not paired");
-if (getDeviceToken()) startSyncLoop();
+void route();
+void (async () => {
+  const token = await getDeviceToken();
+  setStatus(token ? "Synced" : "Not paired");
+  if (token) startSyncLoop();
+})();

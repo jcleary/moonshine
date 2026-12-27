@@ -17,7 +17,7 @@ describe("pairDevice", () => {
       vi.fn(async () => jsonResponse({ deviceId: "d1", token: "secret-token" })),
     );
     await pairDevice("the-code", "Test Mac");
-    expect(getDeviceToken()).toBe("secret-token");
+    expect(await getDeviceToken()).toBe("secret-token");
   });
 });
 
