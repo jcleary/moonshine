@@ -3,6 +3,7 @@ import { renderBoard } from "./features/board.js";
 import { renderPairing } from "./features/pairing.js";
 import { renderPlaceholder } from "./features/placeholder.js";
 import { renderSettings } from "./features/settings.js";
+import { renderTimes } from "./features/times.js";
 import { renderToday } from "./features/today.js";
 import { getDeviceToken, startSyncLoop } from "./store/sync.js";
 
@@ -30,7 +31,8 @@ function shellHtml(): string {
       </nav>
       <span class="status" id="status">Loading…</span>
     </header>
-    <div id="view"></div>`;
+    <div id="view"></div>
+    <div id="toast" role="status" hidden></div>`;
 }
 
 let cleanupView: (() => void) | null = null;
@@ -39,7 +41,7 @@ async function route(): Promise<void> {
   cleanupView?.();
   cleanupView = null;
 
-  const view = currentView();
+  const view = location.hash === "#times" ? "times" : currentView();
   for (const t of TABS) {
     document.getElementById(t.id)?.setAttribute("aria-current", t.view === view ? "page" : "false");
   }
@@ -58,7 +60,11 @@ async function route(): Promise<void> {
     return;
   }
   if (view === "today") {
-    cleanupView = renderToday(container);
+    cleanupView = renderToday(container, () => (location.hash = "times"));
+    return;
+  }
+  if (view === "times") {
+    cleanupView = renderTimes(container, () => (location.hash = ""));
     return;
   }
   if (view === "board") {

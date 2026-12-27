@@ -2,16 +2,11 @@
 // #todayView markup). Briefing and the time tracker are still placeholders
 // (separate commits); this ports the to-do list, which Board also shares.
 import { esc } from "../shared/esc.js";
+import { dayName, ymd } from "../shared/date.js";
+import { renderTimer } from "./timer.js";
 import { addTodo, onList, saveTodo, tagChips, type Todo, watchTags, watchTodos } from "./todos/shared.js";
 
-function dayName(d: Date): string {
-  return d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
-}
-function ymd(d: Date): string {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
-
-export function renderToday(root: HTMLElement): () => void {
+export function renderToday(root: HTMLElement, openTimes: () => void): () => void {
   let todos: Todo[] = [];
   let tags: string[] = [];
   let showDone = false;
@@ -21,7 +16,7 @@ export function renderToday(root: HTMLElement): () => void {
   root.innerHTML = `
     <main class="wrap">
       <div class="dayhead">
-        <div><div class="eyebrow">Today</div><h1>${esc(dayName(new Date()))}</h1></div>
+        <div><div class="eyebrow">Today</div><h1>${esc(dayName(new Date(), true))}</h1></div>
       </div>
 
       <section class="card cream" aria-labelledby="bh">
@@ -41,8 +36,9 @@ export function renderToday(root: HTMLElement): () => void {
         </section>
 
         <section class="timer" aria-labelledby="tmh">
-          <div class="chead" style="margin:0"><span class="eyebrow" id="tmh"><b>03</b>Time tracker</span></div>
-          <p class="empty">Not ported from the legacy app yet.</p>
+          <div class="chead" style="margin:0"><span class="eyebrow" id="tmh"><b>03</b>Time tracker</span><button class="link" id="openTimes">Edit times →</button></div>
+          <div class="small" id="detectNote">Stops when you press Stop. Sleep/lock/idle auto-stop is desktop-only (not ported here).</div>
+          <div id="timerMount"></div>
         </section>
       </div>
     </main>`;
@@ -161,10 +157,13 @@ export function renderToday(root: HTMLElement): () => void {
     tags = t;
     render();
   });
+  const stopTimer = renderTimer($("#timerMount"), openTimes);
+  $("#openTimes").addEventListener("click", openTimes);
 
   return () => {
     stopTodos();
     stopTags();
+    stopTimer();
     root.removeEventListener("click", onClick);
     root.removeEventListener("change", onChange);
     root.removeEventListener("input", onInput);

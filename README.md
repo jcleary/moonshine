@@ -34,8 +34,8 @@ Creating the real Cloudflare D1 database (`wrangler d1 create`) and deploying th
 ## Status (phase 2, in progress)
 The Worker is deployed to Cloudflare. The web app (`packages/web`) is a Vite + TS port of the legacy single file, sharing one local-first IndexedDB store and sync engine (`src/store/`):
 
-- **Done:** device pairing, Settings (edit `settings/config` as JSON), Today's to-do list, Board (kanban, tags, search, drag-and-drop).
-- **Not yet ported:** email briefing, time tracker, Hours/Work Log, invoicing, Notes, People/CRM.
+- **Done:** device pairing, Settings (edit `settings/config` as JSON), Today's to-do list, Board (kanban, tags, search, drag-and-drop), the time tracker (start/stop, nudge, Edit times, Review & commit into `worklog`).
+- **Not yet ported:** email briefing, the Hours ledger/calendar, invoicing, Notes, People/CRM.
 
 Run the web app against the local Worker:
 ```
