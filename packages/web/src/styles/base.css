@@ -199,6 +199,7 @@ textarea.f{width:100%;min-height:58px;resize:vertical}
 .neditor{min-height:0;overflow-y:auto;display:flex;flex-direction:column}
 .nempty{margin:auto;text-align:center;color:var(--ink3);padding:40px}
 .nform{display:flex;flex-direction:column;padding:16px 40px 40px;flex:1;max-width:860px;width:100%;margin:0 auto}
+.nform[hidden]{display:none}
 .nbar{display:flex;align-items:center;gap:12px;min-height:36px;position:sticky;top:0;background:#fff;padding:4px 0;z-index:1}
 .nback{display:none}
 .nmeta{font:12px "DM Mono",monospace;color:var(--ink3)}
