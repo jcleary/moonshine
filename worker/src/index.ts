@@ -1,0 +1,40 @@
+import { authenticateDevice, handleCreatePairCode, handlePairDevice } from "./auth.js";
+import { preflightResponse, withCors } from "./cors.js";
+import { handlePull, handlePush } from "./sync.js";
+import type { Env as AuthEnv } from "./auth.js";
+import type { Env as SyncEnv } from "./sync.js";
+
+export interface Env extends AuthEnv, SyncEnv {}
+
+async function handle(request: Request, env: Env): Promise<Response> {
+  const url = new URL(request.url);
+
+  if (url.pathname === "/health") {
+    return Response.json({ ok: true });
+  }
+  if (url.pathname === "/auth/pair-code" && request.method === "POST") {
+    return handleCreatePairCode(request, env);
+  }
+  if (url.pathname === "/auth/device" && request.method === "POST") {
+    return handlePairDevice(request, env);
+  }
+
+  const deviceId = await authenticateDevice(request, env);
+  if (!deviceId) return Response.json({ error: "unauthorized" }, { status: 401 });
+
+  if (url.pathname === "/sync" && request.method === "GET") {
+    return handlePull(request, env);
+  }
+  if (url.pathname === "/sync" && request.method === "POST") {
+    return handlePush(request, env);
+  }
+
+  return Response.json({ error: "not found" }, { status: 404 });
+}
+
+export default {
+  async fetch(request: Request, env: Env): Promise<Response> {
+    if (request.method === "OPTIONS") return preflightResponse();
+    return withCors(await handle(request, env));
+  },
+} satisfies ExportedHandler<Env>;
