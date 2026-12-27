@@ -1,4 +1,5 @@
 import "./styles/base.css";
+import { isTauri } from "@tauri-apps/api/core";
 import { renderBoard } from "./features/board.js";
 import { renderHours } from "./features/hours.js";
 import { renderNotes } from "./features/notes.js";
@@ -102,3 +103,4 @@ void (async () => {
   setStatus(token ? "Synced" : "Not paired");
   if (token) startSyncLoop();
 })();
+if (isTauri()) void import("./features/timer/tray.js").then((m) => m.startTray());

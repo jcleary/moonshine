@@ -50,9 +50,10 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_sql::Builder::default().add_migrations("sqlite:moonshine.db", sql_migrations()).build())
         .invoke_handler(tauri::generate_handler![get_device_token, set_device_token])
-        .setup(|_app| {
+        .setup(|app| {
             #[cfg(target_os = "macos")]
-            set_window_background(&_app.get_webview_window("main").unwrap());
+            set_window_background(&app.get_webview_window("main").unwrap());
+            build_tray(app)?;
             Ok(())
         })
         .run(tauri::generate_context!())
@@ -71,6 +72,32 @@ mod tests {
         entry.delete_credential().unwrap();
         assert!(matches!(entry.get_password(), Err(keyring::Error::NoEntry)));
     }
+}
+
+// Menu bar timer (DESKTOP.md "Menu bar timer"): the icon, and bringing the
+// window forward on a left click, are the only parts that need Rust — the
+// title and the start/stop-per-company menu are set from JS
+// (features/timer/tray.ts), reactively, via @tauri-apps/api's tray/menu
+// bindings, whose menu items can run their own JS `action` callback
+// directly instead of round-tripping through a Rust command.
+fn build_tray(app: &tauri::App) -> tauri::Result<()> {
+    use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+    use tauri::Manager;
+
+    TrayIconBuilder::with_id("main")
+        .icon(app.default_window_icon().cloned().unwrap())
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event {
+                let app = tray.app_handle();
+                if let Some(w) = app.get_webview_window("main") {
+                    let _ = w.unminimize();
+                    let _ = w.show();
+                    let _ = w.set_focus();
+                }
+            }
+        })
+        .build(app)?;
+    Ok(())
 }
 
 #[cfg(target_os = "macos")]
