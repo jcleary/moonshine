@@ -31,11 +31,12 @@ This repository is being rebuilt from a working prototype with Claude Code. Star
 
 Creating the real Cloudflare D1 database (`wrangler d1 create`) and deploying the Worker are separate, deliberate steps — ask before doing either.
 
-## Status (phase 2, in progress)
+## Status (phase 2 complete)
 The Worker is deployed to Cloudflare. The web app (`packages/web`) is a Vite + TS port of the legacy single file, sharing one local-first IndexedDB store and sync engine (`src/store/`):
 
-- **Done:** device pairing, Settings (edit `settings/config` as JSON, manage companies), Today's to-do list, Board (kanban, tags, search, drag-and-drop), the time tracker (start/stop, nudge, Edit times, Review & commit into `worklog`), Hours (stats, calendar, log/edit/delete entries, CSV export), Notes (list, search, autosave, linking to people/companies), People/CRM (people and companies, connections between them, linked meeting notes), the email briefing card (reads `days/{date}`, written only once the phase 5 job exists; Done/Undo/move-to-to-do work now).
-- **Not yet ported:** invoicing (FreeAgent — phase 4), briefing RSVP and "Archive & done" (need the phase 4/5 Composio calendar/mail integration), linking a note to a meeting (needs the phase 4/5 calendar integration).
+- **Ported:** device pairing, Settings (edit `settings/config` as JSON, manage companies), Today's to-do list and email briefing card (reads `days/{date}`, written once the phase 5 job exists; Done/Undo/move-to-to-do work now), Board (kanban, tags, search, drag-and-drop), the time tracker (start/stop, nudge, Edit times, Review & commit into `worklog`), Hours (stats, calendar, log/edit/delete entries, CSV export), Notes (list, search, autosave, linking to people/companies), People/CRM (people and companies, connections between them, linked meeting notes).
+- **Deliberately not ported (later phases):** invoicing itself (FreeAgent — phase 4; Hours shows an honest placeholder), briefing RSVP and "Archive & done" and linking a note to a meeting (all need the phase 4/5 Composio calendar/mail integration), the legacy combobox widget (replaced with a plain `<datalist>`: its custom positioning existed only to work around the Mac app's webview, a phase 3 concern).
+- **Done-when checks:** 71 Vitest tests pass across web/worker/import; every ported screen was also verified live in a browser against the real Worker/D1; sync (push, pull, LWW, tombstones, offline retry) is covered by `packages/shared/test/sync.test.ts`, `packages/web/test/sync.test.ts` and `worker/test/sync.test.ts`; `git grep` finds no personal data in the repo.
 
 Run the web app against the local Worker:
 ```
