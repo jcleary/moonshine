@@ -3,13 +3,15 @@ import { handleRespondInvite } from "./calendar.js";
 import { preflightResponse, withCors } from "./cors.js";
 import { executeTool } from "./composio.js";
 import { handleArchiveEmail } from "./mail.js";
+import { handleTodaysMeetings } from "./meetings.js";
 import { handlePull, handlePush } from "./sync.js";
 import type { Env as AuthEnv } from "./auth.js";
 import type { Env as CalendarEnv } from "./calendar.js";
 import type { Env as MailEnv } from "./mail.js";
+import type { Env as MeetingsEnv } from "./meetings.js";
 import type { Env as SyncEnv } from "./sync.js";
 
-export interface Env extends AuthEnv, SyncEnv, MailEnv, CalendarEnv {}
+export interface Env extends AuthEnv, SyncEnv, MailEnv, CalendarEnv, MeetingsEnv {}
 
 async function handle(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
@@ -38,6 +40,9 @@ async function handle(request: Request, env: Env): Promise<Response> {
   }
   if (url.pathname === "/calendar/respond" && request.method === "POST") {
     return handleRespondInvite(request, env, executeTool);
+  }
+  if (url.pathname === "/calendar/today" && request.method === "GET") {
+    return handleTodaysMeetings(request, env, executeTool);
   }
 
   return Response.json({ error: "not found" }, { status: 404 });

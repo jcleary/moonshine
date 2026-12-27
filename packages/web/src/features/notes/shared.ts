@@ -66,6 +66,18 @@ export async function setNotePeople(id: string, people: string[]): Promise<void>
   await db.doc(`notes/${id}`).update({ people, updatedAt: Date.now() });
 }
 
+export async function getNote(id: string): Promise<Note | null> {
+  const snap = await db.doc(`notes/${id}`).get();
+  return snap.exists ? ({ id, ...(snap.data() as Omit<Note, "id">) } as Note) : null;
+}
+
+/** Sets or clears a note's meeting (the Meeting picker, SPEC.md's Notes section), optionally renaming it too. */
+export async function setNoteMeeting(id: string, meeting: Meeting | null, title?: string): Promise<void> {
+  const patch: Record<string, unknown> = { meeting, updatedAt: Date.now() };
+  if (title !== undefined) patch.title = title;
+  await db.doc(`notes/${id}`).update(patch);
+}
+
 export async function deleteNote(id: string): Promise<void> {
   await db.doc(`notes/${id}`).delete();
 }

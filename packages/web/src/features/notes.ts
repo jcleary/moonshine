@@ -1,10 +1,20 @@
 // Meeting notes (private/legacy/index.html renderNotes and friends, lines
-// ~1821-1939). Meeting auto-naming (todaysMeetings, via Composio calendar)
-// isn't ported: that's the phase 4/5 Composio integration.
+// ~1821-1939). "+ New note" takes the name of the meeting going on now
+// (phase 4's /calendar/today), unless a title's been typed meanwhile; the
+// Meeting picker lets the owner pick a different one.
+import { currentMeeting, todaysMeetings } from "./notes/meetings.js";
 import { addNode, type CrmNode, watchNodes } from "./people/shared.js";
 import { esc } from "../shared/esc.js";
 import { goToPerson, takePendingNoteId } from "../shared/handoff.js";
-import { deleteNote, groupLabel, newNote, type Note, noteWhen, saveNote, setNotePeople, watchNotes } from "./notes/shared.js";
+import { deleteNote, getNote, groupLabel, type Meeting, newNote, type Note, noteWhen, saveNote, setNoteMeeting, setNotePeople, watchNotes } from "./notes/shared.js";
+import { db } from "../store/localdb.js";
+
+const clock = (ms: number): string => {
+  const d = new Date(ms);
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+};
+const meetLabel = (m: Meeting): string => `${clock(m.start)}–${clock(m.end)} · ${m.title} (${m.cal})`;
+const sameMeeting = (a: Meeting | null, b: Meeting | null): boolean => !!a && !!b && a.title === b.title && a.start === b.start;
 
 export function renderNotes(root: HTMLElement): () => void {
   let notes: Note[] = [];
@@ -13,6 +23,18 @@ export function renderNotes(root: HTMLElement): () => void {
   let query = "";
   let saveTimer: ReturnType<typeof setTimeout> | null = null;
   let delArmed = false;
+  let meetings: Meeting[] | null = null;
+  let meetingsBusy = false;
+  let meetOpts: Meeting[] = [];
+  let lookaheadMinutes = 10;
+
+  void db
+    .doc("settings/config")
+    .get()
+    .then((snap) => {
+      const minutes = (snap.data() as { notes?: { meetingLookaheadMinutes?: number } }).notes?.meetingLookaheadMinutes;
+      if (typeof minutes === "number") lookaheadMinutes = minutes;
+    });
 
   root.innerHTML = `
     <main class="wrap wide" id="notesView">
@@ -31,6 +53,7 @@ export function renderNotes(root: HTMLElement): () => void {
               <span class="nsaved" id="nSaved" role="status"></span>
               <button class="pill sm" data-act="ndel" id="nDel">Delete</button>
             </div>
+            <div class="nmeet" id="nMeet"></div>
             <div class="npeople" id="nPeople"></div>
             <input id="nTitle" class="ntitle" placeholder="Title" maxlength="200" aria-label="Title" autocomplete="off">
             <textarea id="nBody" class="nbody" placeholder="Start typing…" aria-label="Note text"></textarea>
@@ -80,7 +103,20 @@ export function renderNotes(root: HTMLElement): () => void {
     }
     const created = noteWhen(n.createdAt);
     $("#nMeta").textContent = `Created ${created}${new Date(n.createdAt).toDateString() !== new Date().toDateString() ? `, ${created}` : ""}`;
+    renderMeeting(n);
     renderPeople(n);
+  }
+
+  function renderMeeting(n: Note): void {
+    const opts = meetings ? meetings.slice() : [];
+    if (n.meeting && !opts.some((m) => sameMeeting(m, n.meeting))) opts.unshift(n.meeting);
+    meetOpts = opts;
+    const cur = n.meeting ? opts.findIndex((m) => sameMeeting(m, n.meeting)) : -1;
+    $("#nMeet").innerHTML =
+      `<label for="nMeetSel">Meeting</label><select id="nMeetSel"><option value="-1">None</option>${opts
+        .map((m, i) => `<option value="${i}"${i === cur ? " selected" : ""}>${esc(meetLabel(m))}</option>`)
+        .join("")}</select>` +
+      (meetingsBusy ? `<span>Checking your calendars…</span>` : !meetings ? `<button class="link" data-act="ncal" style="font-size:13px">Load today's meetings</button>` : "");
   }
 
   function renderPeople(n: Note): void {
@@ -135,6 +171,14 @@ export function renderNotes(root: HTMLElement): () => void {
     }, 700);
   }
 
+  async function loadMeetings(force: boolean): Promise<void> {
+    meetingsBusy = true;
+    render();
+    meetings = await todaysMeetings(force);
+    meetingsBusy = false;
+    render();
+  }
+
   const onClick = async (e: MouseEvent) => {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-act]");
     if (!b) return;
@@ -142,6 +186,7 @@ export function renderNotes(root: HTMLElement): () => void {
     if (a === "nopen") openNote(b.dataset.id!);
     else if (a === "nback") openNote(null);
     else if (a === "ngo") goToPerson(b.dataset.id!);
+    else if (a === "ncal") await loadMeetings(true);
     else if (a === "nunlink") {
       const n = open && notes.find((x) => x.id === open);
       if (n) await setNotePeople(n.id, (n.people || []).filter((x) => x !== b.dataset.id));
@@ -160,7 +205,16 @@ export function renderNotes(root: HTMLElement): () => void {
     }
   };
 
-  $("#nNew").addEventListener("click", () => void newNote().then((id) => openNote(id)));
+  $("#nNew").addEventListener("click", () => {
+    void newNote().then(async (id) => {
+      openNote(id);
+      await loadMeetings(false);
+      const m = currentMeeting(meetings ?? [], lookaheadMinutes);
+      if (!m) return;
+      const current = await getNote(id);
+      if (current && !current.title && !current.meeting) await setNoteMeeting(id, m, m.title);
+    });
+  });
   $("#nSearch").addEventListener("input", () => {
     query = $<HTMLInputElement>("#nSearch").value;
     render();
@@ -181,6 +235,16 @@ export function renderNotes(root: HTMLElement): () => void {
     queueSave(open, { body: $<HTMLTextAreaElement>("#nBody").value });
   });
   root.addEventListener("click", (e) => void onClick(e));
+  root.addEventListener("change", (e) => {
+    const sel = e.target as HTMLElement;
+    if (sel.id !== "nMeetSel" || !open) return;
+    const n = notes.find((x) => x.id === open);
+    if (!n) return;
+    const i = Number((sel as HTMLSelectElement).value);
+    const m = i >= 0 ? (meetOpts[i] ?? null) : null;
+    const rename = m && (!n.title || (n.meeting && n.title === n.meeting.title));
+    void setNoteMeeting(open, m, rename ? m.title : undefined);
+  });
   root.addEventListener("keydown", (e) => {
     const target = e.target as HTMLElement;
     if (target.id === "nLinkIn" && e.key === "Enter") {
