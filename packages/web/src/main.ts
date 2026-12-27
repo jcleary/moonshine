@@ -27,7 +27,7 @@ function currentView(): string {
 
 function shellHtml(): string {
   return `
-    <header class="top">
+    <header class="top" data-tauri-drag-region>
       <div class="mark" aria-hidden="true">MS</div>
       <span class="brand">Moonshine</span>
       <nav class="tabs" aria-label="Views">
