@@ -23,6 +23,10 @@ fn sql_migrations() -> Vec<tauri_plugin_sql::Migration> {
 // read and written from store/keychain.ts. keyring's "no entry yet" error
 // just means not paired yet, so get_device_token turns it into `None`
 // rather than an error the JS side would have to special-case.
+// shortcut: keyring 3.6's "apple-native" feature only backs macOS/iOS, so on
+// Android these fall back to keyring's in-memory mock store (not persisted,
+// not the real Keystore) — fine for this build smoke test, revisit with
+// keyring 4's android-native-keyring-store before a real device install.
 const KEYCHAIN_SERVICE: &str = "dev.moonshine.app";
 const KEYCHAIN_ACCOUNT: &str = "device-token";
 
@@ -46,6 +50,8 @@ fn set_device_token(token: String) -> Result<(), String> {
 // commands legacy ran through its desktop shim, now via
 // std::process::Command. No special macOS entitlement is needed for ioreg
 // (DESKTOP.md "Permissions"). Read from features/timer/autostop.ts.
+// Desktop-only (PLAN.md phase 6: "No desktop-only features" on Android).
+#[cfg(desktop)]
 #[derive(serde::Serialize)]
 struct IdleState {
     #[serde(rename = "idleSeconds")]
@@ -53,11 +59,13 @@ struct IdleState {
     locked: bool,
 }
 
+#[cfg(desktop)]
 fn parse_idle_output(stdout: &str) -> IdleState {
     let mut nums = stdout.split_whitespace().map(|s| s.parse::<u64>().unwrap_or(0));
     IdleState { idle_seconds: nums.next().unwrap_or(0), locked: nums.next().unwrap_or(0) > 0 }
 }
 
+#[cfg(desktop)]
 #[tauri::command]
 fn probe_idle() -> Result<IdleState, String> {
     const CMD: &str = "ioreg -c IOHIDSystem -r -k HIDIdleTime -d 1 | awk '/HIDIdleTime/ {print int($NF/1000000000); exit}'; ioreg -n Root -d1 | grep -c '\"CGSSessionScreenIsLocked\"=Yes'";
@@ -70,6 +78,7 @@ fn probe_idle() -> Result<IdleState, String> {
 // hands back in (localStorage, "moonshine-mail-tab"). If Chrome isn't
 // there or Automation access is refused, fall back to the OS's default
 // handler for the URL — the same outcome as before this feature existed.
+#[cfg(desktop)]
 const OPEN_MAIL_SCRIPT: &str = r#"
 set u to system attribute "DD_URL"
 set tid to system attribute "DD_TID"
@@ -92,6 +101,7 @@ tell application "Google Chrome"
 end tell
 "#;
 
+#[cfg(desktop)]
 #[tauri::command]
 fn open_in_chrome_tab(url: String, tab_id: Option<String>) -> Result<String, String> {
     let output = std::process::Command::new("osascript")
@@ -114,13 +124,21 @@ pub fn run() {
     #[allow(unused_imports)]
     use tauri::Manager;
 
-    tauri::Builder::default()
-        .plugin(tauri_plugin_sql::Builder::default().add_migrations("sqlite:moonshine.db", sql_migrations()).build())
+    let builder = tauri::Builder::default()
+        .plugin(tauri_plugin_sql::Builder::default().add_migrations("sqlite:moonshine.db", sql_migrations()).build());
+
+    #[cfg(desktop)]
+    let builder = builder
         .plugin(tauri_plugin_autostart::Builder::new().build())
-        .invoke_handler(tauri::generate_handler![get_device_token, set_device_token, probe_idle, open_in_chrome_tab])
-        .setup(|app| {
+        .invoke_handler(tauri::generate_handler![get_device_token, set_device_token, probe_idle, open_in_chrome_tab]);
+    #[cfg(not(desktop))]
+    let builder = builder.invoke_handler(tauri::generate_handler![get_device_token, set_device_token]);
+
+    builder
+        .setup(|#[allow(unused_variables)] app| {
             #[cfg(target_os = "macos")]
             set_window_background(&app.get_webview_window("main").unwrap());
+            #[cfg(desktop)]
             build_tray(app)?;
             Ok(())
         })
@@ -141,6 +159,7 @@ mod tests {
         assert!(matches!(entry.get_password(), Err(keyring::Error::NoEntry)));
     }
 
+    #[cfg(desktop)]
     #[test]
     fn parses_idle_and_locked() {
         let s = super::parse_idle_output("42\n1\n");
@@ -148,6 +167,7 @@ mod tests {
         assert!(s.locked);
     }
 
+    #[cfg(desktop)]
     #[test]
     fn parses_unlocked() {
         let s = super::parse_idle_output("7\n0\n");
@@ -162,6 +182,7 @@ mod tests {
 // (features/timer/tray.ts), reactively, via @tauri-apps/api's tray/menu
 // bindings, whose menu items can run their own JS `action` callback
 // directly instead of round-tripping through a Rust command.
+#[cfg(desktop)]
 fn build_tray(app: &tauri::App) -> tauri::Result<()> {
     use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
     use tauri::Manager;
