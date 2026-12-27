@@ -3,6 +3,7 @@
 // (separate commits); this ports the to-do list, which Board also shares.
 import { esc } from "../shared/esc.js";
 import { dayName, ymd } from "../shared/date.js";
+import { renderBriefing } from "./briefing.js";
 import { renderTimer } from "./timer.js";
 import { addTodo, onList, saveTodo, tagChips, type Todo, watchTags, watchTodos } from "./todos/shared.js";
 
@@ -19,10 +20,7 @@ export function renderToday(root: HTMLElement, openTimes: () => void): () => voi
         <div><div class="eyebrow">Today</div><h1>${esc(dayName(new Date(), true))}</h1></div>
       </div>
 
-      <section class="card cream" aria-labelledby="bh">
-        <div class="chead"><div><span class="eyebrow" id="bh"><b>01</b>Email briefing</span></div></div>
-        <p class="empty">Not ported from the legacy app yet.</p>
-      </section>
+      <section class="card cream" aria-labelledby="dayEyebrow" id="briefingMount"></section>
 
       <div class="grid2">
         <section class="card white" aria-labelledby="th">
@@ -158,12 +156,14 @@ export function renderToday(root: HTMLElement, openTimes: () => void): () => voi
     render();
   });
   const stopTimer = renderTimer($("#timerMount"), openTimes);
+  const stopBriefing = renderBriefing($("#briefingMount"));
   $("#openTimes").addEventListener("click", openTimes);
 
   return () => {
     stopTodos();
     stopTags();
     stopTimer();
+    stopBriefing();
     root.removeEventListener("click", onClick);
     root.removeEventListener("change", onChange);
     root.removeEventListener("input", onInput);
