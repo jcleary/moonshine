@@ -11,4 +11,4 @@ node_modules/
 dist/
 target/
 .wrangler/
-src-tauri/gen/
+**/src-tauri/gen/
