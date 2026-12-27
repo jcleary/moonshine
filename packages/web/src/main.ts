@@ -1,7 +1,9 @@
 import "./styles/base.css";
+import { renderBoard } from "./features/board.js";
 import { renderPairing } from "./features/pairing.js";
 import { renderPlaceholder } from "./features/placeholder.js";
 import { renderSettings } from "./features/settings.js";
+import { renderToday } from "./features/today.js";
 import { getDeviceToken, startSyncLoop } from "./store/sync.js";
 
 const TABS = [
@@ -31,7 +33,12 @@ function shellHtml(): string {
     <div id="view"></div>`;
 }
 
+let cleanupView: (() => void) | null = null;
+
 async function route(): Promise<void> {
+  cleanupView?.();
+  cleanupView = null;
+
   const view = currentView();
   for (const t of TABS) {
     document.getElementById(t.id)?.setAttribute("aria-current", t.view === view ? "page" : "false");
@@ -48,6 +55,14 @@ async function route(): Promise<void> {
   }
   if (view === "settings") {
     await renderSettings(container);
+    return;
+  }
+  if (view === "today") {
+    cleanupView = renderToday(container);
+    return;
+  }
+  if (view === "board") {
+    cleanupView = renderBoard(container);
     return;
   }
   renderPlaceholder(container, TABS.find((t) => t.view === view)!.label);

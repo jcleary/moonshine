@@ -31,5 +31,18 @@ This repository is being rebuilt from a working prototype with Claude Code. Star
 
 Creating the real Cloudflare D1 database (`wrangler d1 create`) and deploying the Worker are separate, deliberate steps — ask before doing either.
 
+## Status (phase 2, in progress)
+The Worker is deployed to Cloudflare. The web app (`packages/web`) is a Vite + TS port of the legacy single file, sharing one local-first IndexedDB store and sync engine (`src/store/`):
+
+- **Done:** device pairing, Settings (edit `settings/config` as JSON), Today's to-do list, Board (kanban, tags, search, drag-and-drop).
+- **Not yet ported:** email briefing, time tracker, Hours/Work Log, invoicing, Notes, People/CRM.
+
+Run the web app against the local Worker:
+```
+cd packages/web && cp .env.example .env.local   # point VITE_API_BASE at your local or deployed Worker
+npm run dev --workspace packages/web
+```
+Pair it from `/auth/pair-code` + `/auth/device` (see `docs/DATA_MODEL.md`), same as any other device.
+
 ## Licence
 MIT. See `LICENSE`.

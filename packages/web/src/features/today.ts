@@ -1,0 +1,175 @@
+// Today tab (private/legacy/index.html renderTodos, lines ~948-976, plus the
+// #todayView markup). Briefing and the time tracker are still placeholders
+// (separate commits); this ports the to-do list, which Board also shares.
+import { esc } from "../shared/esc.js";
+import { addTodo, onList, saveTodo, tagChips, type Todo, watchTags, watchTodos } from "./todos/shared.js";
+
+function dayName(d: Date): string {
+  return d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
+}
+function ymd(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+export function renderToday(root: HTMLElement): () => void {
+  let todos: Todo[] = [];
+  let tags: string[] = [];
+  let showDone = false;
+  let editing: string | null = null;
+  let draft = "";
+
+  root.innerHTML = `
+    <main class="wrap">
+      <div class="dayhead">
+        <div><div class="eyebrow">Today</div><h1>${esc(dayName(new Date()))}</h1></div>
+      </div>
+
+      <section class="card cream" aria-labelledby="bh">
+        <div class="chead"><div><span class="eyebrow" id="bh"><b>01</b>Email briefing</span></div></div>
+        <p class="empty">Not ported from the legacy app yet.</p>
+      </section>
+
+      <div class="grid2">
+        <section class="card white" aria-labelledby="th">
+          <div class="chead">
+            <div><span class="eyebrow" id="th"><b>02</b>To-do</span><span class="sub">Stays until you tick it</span></div>
+            <div class="row"><a class="link" href="#board">Board →</a><button class="pill sm" id="toggleTodo"></button></div>
+          </div>
+          <div class="list" id="todoList"></div>
+          <form id="todoForm"><label for="todoInput" class="eyebrow" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Add a to-do</label>
+            <input class="add" id="todoInput" placeholder="+ Add a to-do, press Return" autocomplete="off"></form>
+        </section>
+
+        <section class="timer" aria-labelledby="tmh">
+          <div class="chead" style="margin:0"><span class="eyebrow" id="tmh"><b>03</b>Time tracker</span></div>
+          <p class="empty">Not ported from the legacy app yet.</p>
+        </section>
+      </div>
+    </main>`;
+
+  const $ = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
+
+  function render(): void {
+    const t = ymd(new Date());
+    const list = todos.filter(onList).sort((a, b) => Number(a.done) - Number(b.done) || a.createdAt - b.createdAt);
+    const done = list.filter((x) => x.done).length;
+    const rows = list
+      .filter((x) => showDone || !x.done)
+      .map((x) => {
+        const from = x.meeting
+          ? `<span class="note mtg" title="${esc("From " + x.meeting)}">from ${esc(x.meeting.split(",")[0]!)}</span>`
+          : x.note === "from briefing"
+            ? `<span class="note brief">from briefing</span>`
+            : ymd(new Date(x.createdAt)) < t && !x.done
+              ? `<span class="note">from ${esc(dayName(new Date(x.createdAt)).split(" ")[0]!)}</span>`
+              : "";
+        const isEditing = editing === x.id;
+        return (
+          `<div class="todo${x.done ? " is-done" : ""}"><input type="checkbox" id="td-${esc(x.id)}" aria-label="Mark done: ${esc(x.text)}" data-act="ttoggle" data-id="${esc(x.id)}"${x.done ? " checked" : ""}>` +
+          (isEditing
+            ? `<input class="tedit" id="tedit" data-id="${esc(x.id)}" aria-label="Edit to-do" value="${esc(draft)}">`
+            : `<button class="tt" data-act="tedit" data-id="${esc(x.id)}" title="Click to edit">${esc(x.text)}</button>`) +
+          `<span class="tmeta">${tagChips(tags, x, false)}${from}` +
+          `<button class="hide" data-act="thide" data-id="${esc(x.id)}" title="Take off the to-do list (stays on the Board)" aria-label="Hide from to-do list: ${esc(x.text)}">Hide</button></span></div>`
+        );
+      });
+    $("#todoList").innerHTML = rows.join("") || `<p class="empty">Nothing on the list.</p>`;
+    if (editing) {
+      const ed = root.querySelector<HTMLInputElement>("#tedit");
+      if (ed && document.activeElement !== ed) {
+        ed.focus();
+        ed.setSelectionRange(ed.value.length, ed.value.length);
+      }
+    }
+    $("#toggleTodo").textContent = showDone ? "Hide completed" : `Show completed (${done})`;
+  }
+
+  function finishEdit(save: boolean): void {
+    const id = editing;
+    if (!id) return;
+    const t = todos.find((x) => x.id === id);
+    const text = (draft || "").trim().slice(0, 300);
+    editing = null;
+    render();
+    if (save && t && text && text !== t.text) void saveTodo(id, { text }).catch(() => {});
+  }
+
+  const onClick = (e: MouseEvent) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>("[data-act]");
+    if (!b) return;
+    const a = b.dataset.act;
+    if (a === "tedit") {
+      const t = todos.find((x) => x.id === b.dataset.id);
+      if (t) {
+        editing = t.id;
+        draft = t.text;
+        render();
+      }
+    } else if (a === "thide") {
+      void saveTodo(b.dataset.id!, { onList: false });
+    }
+  };
+  const onChange = (e: Event) => {
+    const el = e.target as HTMLElement & { dataset: DOMStringMap; checked?: boolean };
+    if (el.dataset.act === "ttoggle") void saveTodo(el.dataset.id!, { done: !!el.checked, doneAt: el.checked ? Date.now() : null });
+  };
+  const onInput = (e: Event) => {
+    if ((e.target as HTMLElement).id === "tedit") draft = (e.target as HTMLInputElement).value;
+  };
+  const onKeydown = (e: KeyboardEvent) => {
+    if ((e.target as HTMLElement).id !== "tedit") return;
+    if (e.key === "Enter") {
+      e.preventDefault();
+      finishEdit(true);
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      finishEdit(false);
+    }
+  };
+  const onFocusout = (e: FocusEvent) => {
+    if ((e.target as HTMLElement).id === "tedit" && editing) finishEdit(true);
+  };
+  const onSubmit = (e: Event) => {
+    if ((e.target as HTMLElement).id === "todoForm") {
+      e.preventDefault();
+      const input = root.querySelector<HTMLInputElement>("#todoInput")!;
+      const v = input.value.trim();
+      if (v) {
+        void addTodo(v);
+        input.value = "";
+      }
+    }
+  };
+
+  root.addEventListener("click", onClick);
+  root.addEventListener("change", onChange);
+  root.addEventListener("input", onInput);
+  root.addEventListener("keydown", onKeydown, true);
+  root.addEventListener("focusout", onFocusout);
+  root.addEventListener("submit", onSubmit);
+  $("#toggleTodo").addEventListener("click", () => {
+    showDone = !showDone;
+    render();
+  });
+
+  const stopTodos = watchTodos((t) => {
+    todos = t;
+    render();
+  });
+  const stopTags = watchTags((t) => {
+    tags = t;
+    render();
+  });
+
+  return () => {
+    stopTodos();
+    stopTags();
+    root.removeEventListener("click", onClick);
+    root.removeEventListener("change", onChange);
+    root.removeEventListener("input", onInput);
+    root.removeEventListener("keydown", onKeydown, true);
+    root.removeEventListener("focusout", onFocusout);
+    root.removeEventListener("submit", onSubmit);
+  };
+}
