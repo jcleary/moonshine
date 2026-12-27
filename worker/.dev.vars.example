@@ -1,1 +1,2 @@
 ADMIN_SECRET=replace-with-a-long-random-value
+COMPOSIO_API_KEY=replace-with-your-composio-api-key

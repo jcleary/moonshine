@@ -16,6 +16,8 @@ export const accountSchema = z.object({
   webMailUrl: z.string().optional(),
 });
 
+export type Account = z.infer<typeof accountSchema>;
+
 export const freeAgentClientSchema = z.object({
   workLogCompanyId: z.union([z.string(), z.number()]),
   contactName: z.string().optional(),

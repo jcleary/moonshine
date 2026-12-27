@@ -1,10 +1,15 @@
 import { authenticateDevice, handleCreatePairCode, handlePairDevice } from "./auth.js";
+import { handleRespondInvite } from "./calendar.js";
 import { preflightResponse, withCors } from "./cors.js";
+import { executeTool } from "./composio.js";
+import { handleArchiveEmail } from "./mail.js";
 import { handlePull, handlePush } from "./sync.js";
 import type { Env as AuthEnv } from "./auth.js";
+import type { Env as CalendarEnv } from "./calendar.js";
+import type { Env as MailEnv } from "./mail.js";
 import type { Env as SyncEnv } from "./sync.js";
 
-export interface Env extends AuthEnv, SyncEnv {}
+export interface Env extends AuthEnv, SyncEnv, MailEnv, CalendarEnv {}
 
 async function handle(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
@@ -27,6 +32,12 @@ async function handle(request: Request, env: Env): Promise<Response> {
   }
   if (url.pathname === "/sync" && request.method === "POST") {
     return handlePush(request, env);
+  }
+  if (url.pathname === "/mail/archive" && request.method === "POST") {
+    return handleArchiveEmail(request, env, executeTool);
+  }
+  if (url.pathname === "/calendar/respond" && request.method === "POST") {
+    return handleRespondInvite(request, env, executeTool);
   }
 
   return Response.json({ error: "not found" }, { status: 404 });
