@@ -290,7 +290,7 @@ textarea.f{width:100%;min-height:58px;resize:vertical}
 .iwk:hover{background:rgba(255,255,255,.5)}
 .imore{padding:10px 2px 0;display:flex;gap:16px;flex-wrap:wrap}
 .iidle{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:16px 2px 4px}
-.iidle .small{color:var(--ink3)}
+.iidle .small,#iHead .small{color:var(--ink3)}
 .ifoot{display:flex;justify-content:flex-end;align-items:center;gap:16px;margin-top:16px;flex-wrap:wrap}
 .ifoot .mono{color:var(--ink2);font-size:15px}
 .idone{margin-top:14px;background:#dcefe4;border:1px solid rgba(31,122,82,.35);color:#14553a;border-radius:12px;padding:11px 14px;font-size:14px}

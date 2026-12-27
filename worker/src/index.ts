@@ -2,16 +2,18 @@ import { authenticateDevice, handleCreatePairCode, handlePairDevice } from "./au
 import { handleRespondInvite } from "./calendar.js";
 import { preflightResponse, withCors } from "./cors.js";
 import { executeTool } from "./composio.js";
+import { handleCreateInvoice, handleListContacts, handleListInvoices } from "./freeagent.js";
 import { handleArchiveEmail } from "./mail.js";
 import { handleTodaysMeetings } from "./meetings.js";
 import { handlePull, handlePush } from "./sync.js";
 import type { Env as AuthEnv } from "./auth.js";
 import type { Env as CalendarEnv } from "./calendar.js";
+import type { Env as FreeAgentEnv } from "./freeagent.js";
 import type { Env as MailEnv } from "./mail.js";
 import type { Env as MeetingsEnv } from "./meetings.js";
 import type { Env as SyncEnv } from "./sync.js";
 
-export interface Env extends AuthEnv, SyncEnv, MailEnv, CalendarEnv, MeetingsEnv {}
+export interface Env extends AuthEnv, SyncEnv, MailEnv, CalendarEnv, MeetingsEnv, FreeAgentEnv {}
 
 async function handle(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
@@ -43,6 +45,15 @@ async function handle(request: Request, env: Env): Promise<Response> {
   }
   if (url.pathname === "/calendar/today" && request.method === "GET") {
     return handleTodaysMeetings(request, env, executeTool);
+  }
+  if (url.pathname === "/freeagent/contacts" && request.method === "GET") {
+    return handleListContacts(request, env, executeTool);
+  }
+  if (url.pathname === "/freeagent/invoices" && request.method === "GET") {
+    return handleListInvoices(request, env, executeTool);
+  }
+  if (url.pathname === "/freeagent/invoices" && request.method === "POST") {
+    return handleCreateInvoice(request, env, executeTool);
   }
 
   return Response.json({ error: "not found" }, { status: 404 });

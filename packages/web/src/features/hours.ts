@@ -1,9 +1,12 @@
 // Hours ledger (private/legacy/index.html renderHours and friends, lines
-// ~1423-1565). Reads worklog/{id} directly instead of the old Work Log MCP
-// connector — see features/hours/shared.ts. Invoicing (FreeAgent via
-// Composio) is phase 4 and stays a placeholder here.
+// ~1423-1565), plus FreeAgent invoicing (lines ~1566-1747, phase 4): the
+// shared business logic (which weeks are invoiced, client terms) lives in
+// @moonshine/shared/freeagent so this uses exactly the same rules the
+// Worker re-checks before it creates an invoice.
+import { clientTerms, invoicedWeeks, lineAmount, mondayOf, wcLabel, weekRows as faWeekRows, type FaContact, type FaInvoice } from "@moonshine/shared";
 import { esc } from "../shared/esc.js";
 import { toast } from "../shared/toast.js";
+import { contactForCompany, createInvoice, fetchContacts, fetchInvoices, loadFreeAgentSettings, type FreeAgentSettings } from "./hours/invoice.js";
 import { coById, type Company, watchCompanies } from "./timer/shared.js";
 import {
   addEntry,
@@ -34,6 +37,23 @@ export function renderHours(root: HTMLElement): () => void {
   let companyFilter = "all";
   let day: string | null = null;
   let editingId: string | null = null;
+
+  let faSettings: FreeAgentSettings | null = null;
+  let invActive = false;
+  let invContacts: FaContact[] | null = null;
+  let invLoadingContacts = false;
+  const invByCompany = new Map<string, { at: number; list: FaInvoice[] }>();
+  const invLoadingCompany = new Set<string>();
+  let invErr = "";
+  let invClient = "";
+  const invSel = new Map<string, Set<string>>();
+  let invShowOld = false;
+  let invBusy = false;
+  let invDone: { html: string } | null = null;
+  void loadFreeAgentSettings().then((s) => {
+    faSettings = s;
+    renderInvoices();
+  });
 
   root.innerHTML = `
     <main class="wrap">
@@ -76,8 +96,19 @@ export function renderHours(root: HTMLElement): () => void {
         </table></div>
       </section>
       <section class="card cream" aria-labelledby="iTitle">
-        <div class="chead"><h2 id="iTitle">Invoices</h2></div>
-        <p class="empty">FreeAgent invoicing isn't connected yet (phase 4). Hours stay here, as drafts, until then.</p>
+        <div class="chead"><h2 id="iTitle">Invoices</h2><span class="sub" id="iSub" hidden>Draft invoices in FreeAgent, one line per week</span><button class="pill sm" id="iRefresh" data-act="irefresh" hidden>Refresh from FreeAgent</button></div>
+        <p class="err" id="iBanner" hidden></p>
+        <div class="iweeks">
+          <div class="iidle" id="iIdle"><button class="pill dark" id="iLoad" data-act="iload">Load weeks to invoice</button><span class="small">Checks FreeAgent for what's already invoiced (last 12 months).</span></div>
+          <div id="iHead" hidden>
+            <div class="hf"><label class="eyebrow" for="iClient">Client</label><select class="f" id="iClient"></select></div>
+            <p class="small" id="iTerms"></p>
+          </div>
+          <div id="iWeeks"></div>
+          <div class="ifoot" id="iFoot" hidden><span class="mono" id="iSum"></span><button class="pill dark" id="iCreate" data-act="icreate" disabled>Create draft invoice</button></div>
+        </div>
+        <div class="idone" id="iDone" hidden></div>
+        <div class="irecent" id="iRecent"></div>
       </section>
     </main>`;
 
@@ -225,6 +256,198 @@ export function renderHours(root: HTMLElement): () => void {
       .filter((e) => hMatch(e) && (day ? e.date === day : (() => { const d = parseIso(e.date); return d.getFullYear() === year && d.getMonth() === month; })()))
       .sort((a, b) => (b.date + (b.start || "")).localeCompare(a.date + (a.start || "")));
     $("#hRows").innerHTML = rows.length ? rows.map(hRow).join("") : `<tr><td colspan="7" class="empty">${entries.length ? `No entries for ${esc(label)}${companyFilter !== "all" ? ` for ${esc(coLabel)}` : ""}.` : "No entries yet. Log your first one above."}</td></tr>`;
+    renderInvoices();
+  }
+
+  // ---------- FreeAgent invoicing (private/legacy/index.html's I object) ----------
+  function invSinceIso(): string {
+    const d = parseIso(today());
+    d.setMonth(d.getMonth() - 12);
+    return isoOf(d.getFullYear(), d.getMonth(), d.getDate());
+  }
+  function invSelFor(k: string): Set<string> {
+    let s = invSel.get(k);
+    if (!s) invSel.set(k, (s = new Set()));
+    return s;
+  }
+  function invContactFor(co: Company): FaContact | null {
+    if (!invContacts) return null;
+    return contactForCompany(co.name, co.id, invContacts, faSettings?.clients ?? []);
+  }
+
+  async function loadInvoicingContacts(): Promise<void> {
+    invLoadingContacts = true;
+    try {
+      invContacts = await fetchContacts();
+      invErr = "";
+    } catch (e) {
+      invErr = e instanceof Error ? e.message : "Couldn't load FreeAgent contacts.";
+    }
+    invLoadingContacts = false;
+    renderInvoices();
+  }
+
+  async function loadCompanyInvoices(co: Company, force: boolean): Promise<void> {
+    const ct = invContactFor(co);
+    if (!ct) return;
+    const k = co.id;
+    const cur = invByCompany.get(k);
+    if (invLoadingCompany.has(k) || (!force && cur && Date.now() - cur.at < 60_000)) return;
+    invLoadingCompany.add(k);
+    renderInvoices();
+    try {
+      invByCompany.set(k, { at: Date.now(), list: await fetchInvoices(ct.url) });
+      invErr = "";
+    } catch (e) {
+      invErr = e instanceof Error ? e.message : "Couldn't load FreeAgent invoices.";
+    }
+    invLoadingCompany.delete(k);
+    renderInvoices();
+  }
+
+  function renderInvoices(): void {
+    const cos = hCompanies();
+    if (!invClient && cos.length) invClient = cos[0]!.id;
+    $<HTMLSelectElement>("#iClient").innerHTML = cos.map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join("");
+    $<HTMLSelectElement>("#iClient").value = invClient;
+    const co = cos.find((c) => c.id === invClient);
+    const k = invClient;
+    $("#iBanner").hidden = !invErr;
+    $("#iBanner").textContent = invErr;
+    const ct = co ? invContactFor(co) : null;
+
+    // Fetch whatever's missing once the client list can arrive after the tab opens.
+    if (invActive && co && !invErr) {
+      if (!invContacts && !invLoadingContacts) void loadInvoicingContacts();
+      else if (ct && !invByCompany.has(k) && !invLoadingCompany.has(k)) void loadCompanyInvoices(co, false);
+    }
+
+    $("#iSub").hidden = $("#iRefresh").hidden = !invActive;
+    $("#iIdle").hidden = invActive;
+    $("#iHead").hidden = $("#iFoot").hidden = !invActive;
+    if (!invActive) {
+      $("#iWeeks").innerHTML = "";
+      $("#iDone").hidden = true;
+      $("#iRecent").innerHTML = "";
+      return;
+    }
+    if (!co) {
+      $("#iTerms").textContent = "";
+      $("#iWeeks").innerHTML = "";
+      $("#iSum").textContent = "";
+      $<HTMLButtonElement>("#iCreate").disabled = true;
+      return;
+    }
+    if (invContacts && !ct) {
+      $("#iTerms").textContent = "";
+      $("#iWeeks").innerHTML = `<p class="empty">No FreeAgent client matches "${esc(co.name)}". Add them as a contact in FreeAgent, or configure the mapping in Settings.</p>`;
+      $("#iSum").textContent = "";
+      $<HTMLButtonElement>("#iCreate").disabled = true;
+      $("#iRecent").innerHTML = "";
+      return;
+    }
+    const inv = invByCompany.get(k);
+    if (!ct || !inv || !faSettings) {
+      $("#iTerms").textContent = "";
+      $("#iWeeks").innerHTML = `<p class="empty">${invErr ? "" : "Loading invoices from FreeAgent…"}</p>`;
+      $("#iSum").textContent = "";
+      $<HTMLButtonElement>("#iCreate").disabled = true;
+      return;
+    }
+
+    const t = clientTerms(inv.list, coById(companies, k)?.hourlyRate ?? null, faSettings.invoiceDefaults);
+    const done = invoicedWeeks(inv.list);
+    const thisWeek = mondayOf(today());
+    const person = [ct.first_name, ct.last_name].filter(Boolean).join(" ");
+    $("#iTerms").textContent =
+      `To ${ct.organisation_name || person}${person && ct.organisation_name ? ` (${person})` : ""} · £${t.price.toFixed(2)}/hr` +
+      `${t.discountPercent ? ` less ${t.discountPercent}%` : ""} · ${t.paymentTermsDays} days${t.reference ? ` · as invoice ${t.reference}` : ""}`;
+
+    const lastDone = [...done.keys()].sort().pop() ?? "";
+    const open = faWeekRows(entries, k, invSinceIso()).filter((r) => !done.has(r.week));
+    const recent = open.filter((r) => !lastDone || r.week > lastDone);
+    const older = open.filter((r) => lastDone && r.week < lastDone);
+    const sel = invSelFor(k);
+    for (const w of [...sel]) if (!open.some((r) => r.week === w)) sel.delete(w);
+
+    const row = (r: { week: string; minutes: number }) => {
+      const cur = r.week === thisWeek;
+      const net = lineAmount(r.minutes, t);
+      return (
+        `<label class="iwk${cur ? " cur" : ""}"><input type="checkbox" data-act="iweek" data-week="${r.week}"${sel.has(r.week) ? " checked" : ""}>` +
+        `<span class="wl">w/c ${esc(fmtDate(r.week))}${cur ? "<small>this week, still in progress</small>" : ""}</span><span class="wh">${hhmm(r.minutes / 60)}</span><span class="wa">${money(net)}</span></label>`
+      );
+    };
+    let html = recent.map(row).join("") || `<p class="empty">Every week with hours for ${esc(co.name)} has been invoiced${lastDone ? ` (latest: w/c ${esc(fmtDate(lastDone))})` : ""}.</p>`;
+    if (older.length) {
+      html += invShowOld
+        ? `<div class="imore"><span class="eyebrow">Earlier weeks not on any invoice</span></div>${older
+            .slice()
+            .reverse()
+            .map(row)
+            .join("")}<div class="imore"><button class="link" data-act="iold">Hide earlier weeks</button></div>`
+        : `<div class="imore"><button class="link" data-act="iold">Show ${older.length} earlier week${older.length > 1 ? "s" : ""} not on any invoice</button></div>`;
+    }
+    if (recent.filter((r) => r.week !== thisWeek).length > 1) html += `<div class="imore"><button class="link" data-act="iall">Select all finished weeks</button><button class="link" data-act="inone">Clear</button></div>`;
+    $("#iWeeks").innerHTML = html;
+
+    const picked = open.filter((r) => sel.has(r.week));
+    const net = picked.reduce((a, r) => a + lineAmount(r.minutes, t), 0);
+    $("#iSum").textContent = picked.length ? `${picked.length} week${picked.length > 1 ? "s" : ""} · ${hhmm(picked.reduce((a, r) => a + r.minutes, 0) / 60)} · ${money(net)}` : "";
+    $<HTMLButtonElement>("#iCreate").disabled = invBusy || !picked.length || !t.price;
+    $<HTMLButtonElement>("#iCreate").textContent = invBusy ? "Creating…" : "Create draft invoice";
+
+    const recentList = inv.list.slice(0, 4);
+    $("#iRecent").innerHTML = recentList.length
+      ? `<h3>Recent invoices</h3>${recentList
+          .map((v) => {
+            const id = /\/invoices\/(\d+)/.exec(v.url ?? "")?.[1] ?? "";
+            return `<div class="irow"><a class="ref" href="${esc(`https://${faSettings!.subdomain}.freeagent.com/invoices/${id}`)}" target="_blank" rel="noopener">${esc(v.reference || "")}</a><span>${esc(fmtDate(v.dated_on ?? ""))}</span><span class="st">${esc(v.status || "")}</span><span class="amt">${money(Number(v.total_value || 0))}</span></div>`;
+          })
+          .join("")}`
+      : "";
+
+    $("#iDone").hidden = !invDone;
+    if (invDone) $("#iDone").innerHTML = invDone.html;
+  }
+
+  async function onCreateInvoice(): Promise<void> {
+    const k = invClient;
+    const co = hCompanies().find((c) => c.id === k);
+    if (!co || invBusy) return;
+    const ct = invContactFor(co);
+    if (!ct || !faSettings) return;
+    invBusy = true;
+    invDone = null;
+    renderInvoices();
+    try {
+      const inv = invByCompany.get(k)?.list ?? [];
+      const t = clientTerms(inv, coById(companies, k)?.hourlyRate ?? null, faSettings.invoiceDefaults);
+      const done = invoicedWeeks(inv);
+      const sel = invSelFor(k);
+      const weeks = faWeekRows(entries, k, invSinceIso()).filter((r) => sel.has(r.week) && !done.has(r.week));
+      if (!weeks.length) throw new Error("Those weeks are already on an invoice in FreeAgent.");
+      const result = await createInvoice({
+        contactUrl: ct.url,
+        weeks: weeks.map((r) => ({ week: r.week, label: wcLabel(r.week, faSettings!.invoiceDefaults.itemDescription), minutes: r.minutes })),
+        price: t.price,
+        discountPercent: t.discountPercent,
+        paymentTermsDays: t.paymentTermsDays,
+        comments: t.comments,
+        bankAccount: t.bankAccount || undefined,
+        reminders: t.reminders,
+      });
+      for (const w of weeks) sel.delete(w.week);
+      await loadCompanyInvoices(co, true);
+      invDone = {
+        html: `Draft invoice <b>${esc(result.reference)}</b> created for ${esc(ct.organisation_name || co.name)}: ${weeks.length} week${weeks.length > 1 ? "s" : ""}, ${money(result.total)}. <a href="${esc(result.url)}" target="_blank" rel="noopener">Open in FreeAgent ↗</a>${esc(result.note || "")}`,
+      };
+    } catch (e) {
+      invErr = e instanceof Error ? e.message : "Couldn't create the invoice.";
+      await loadCompanyInvoices(co, true);
+    }
+    invBusy = false;
+    renderInvoices();
   }
 
   const onSubmit = async (e: Event) => {
@@ -269,6 +492,17 @@ export function renderHours(root: HTMLElement): () => void {
     } else if (el.id === "hCompany") {
       companyFilter = $<HTMLSelectElement>("#hCompany").value;
       render();
+    } else if (el.id === "iClient") {
+      invClient = $<HTMLSelectElement>("#iClient").value;
+      invDone = null;
+      invErr = "";
+      renderInvoices();
+    } else if ((el as HTMLInputElement).dataset.act === "iweek") {
+      const input = el as HTMLInputElement;
+      const sel = invSelFor(invClient);
+      if (input.checked) sel.add(input.dataset.week!);
+      else sel.delete(input.dataset.week!);
+      renderInvoices();
     }
   };
 
@@ -309,6 +543,31 @@ export function renderHours(root: HTMLElement): () => void {
         return;
       }
       await deleteEntry(b.dataset.id!);
+    } else if (a === "iload") {
+      invActive = true;
+      renderInvoices();
+    } else if (a === "irefresh") {
+      invContacts = null;
+      invByCompany.clear();
+      invErr = "";
+      renderInvoices();
+    } else if (a === "iold") {
+      invShowOld = !invShowOld;
+      renderInvoices();
+    } else if (a === "iall") {
+      const co = hCompanies().find((c) => c.id === invClient);
+      const inv = invByCompany.get(invClient)?.list ?? [];
+      const done = invoicedWeeks(inv);
+      const thisWeek = mondayOf(today());
+      const lastDone = [...done.keys()].sort().pop() ?? "";
+      const sel = invSelFor(invClient);
+      if (co) for (const r of faWeekRows(entries, invClient, invSinceIso())) if (!done.has(r.week) && r.week !== thisWeek && (!lastDone || r.week > lastDone)) sel.add(r.week);
+      renderInvoices();
+    } else if (a === "inone") {
+      invSelFor(invClient).clear();
+      renderInvoices();
+    } else if (a === "icreate") {
+      await onCreateInvoice();
     }
   };
 
