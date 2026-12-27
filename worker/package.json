@@ -10,7 +10,9 @@
     "db:migrate:local": "wrangler d1 migrations apply moonshine --local"
   },
   "dependencies": {
-    "@moonshine/shared": "*"
+    "@modelcontextprotocol/server": "^2.6.0",
+    "@moonshine/shared": "*",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "^1.13.2",
