@@ -3,6 +3,7 @@ import { renderBoard } from "./features/board.js";
 import { renderHours } from "./features/hours.js";
 import { renderNotes } from "./features/notes.js";
 import { renderPairing } from "./features/pairing.js";
+import { renderPeople } from "./features/people.js";
 import { renderPlaceholder } from "./features/placeholder.js";
 import { renderSettings } from "./features/settings.js";
 import { renderTimes } from "./features/times.js";
@@ -79,6 +80,10 @@ async function route(): Promise<void> {
   }
   if (view === "notes") {
     cleanupView = renderNotes(container);
+    return;
+  }
+  if (view === "people") {
+    cleanupView = renderPeople(container);
     return;
   }
   renderPlaceholder(container, TABS.find((t) => t.view === view)!.label);

@@ -51,15 +51,19 @@ export function watchNotes(onNext: (notes: Note[]) => void): () => void {
   return db.collection("notes").onSnapshot((snap) => onNext(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Note, "id">) }))));
 }
 
-export async function newNote(): Promise<string> {
+export async function newNote(people: string[] = []): Promise<string> {
   const now = Date.now();
   const ref = db.collection("notes").doc();
-  await ref.set({ title: "", body: "", createdAt: now, updatedAt: now, meeting: null, people: [] });
+  await ref.set({ title: "", body: "", createdAt: now, updatedAt: now, meeting: null, people });
   return ref.id;
 }
 
 export async function saveNote(id: string, patch: Partial<Pick<Note, "title" | "body">>): Promise<void> {
   await db.doc(`notes/${id}`).update({ ...patch, updatedAt: Date.now() });
+}
+
+export async function setNotePeople(id: string, people: string[]): Promise<void> {
+  await db.doc(`notes/${id}`).update({ people, updatedAt: Date.now() });
 }
 
 export async function deleteNote(id: string): Promise<void> {

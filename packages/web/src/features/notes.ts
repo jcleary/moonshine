@@ -1,13 +1,14 @@
 // Meeting notes (private/legacy/index.html renderNotes and friends, lines
 // ~1821-1939). Meeting auto-naming (todaysMeetings, via Composio calendar)
-// and linking a note to a person or company aren't ported yet: calendar
-// comes with the phase 4/5 Composio integration, and people-linking needs
-// the People/CRM feature, built after this one.
+// isn't ported: that's the phase 4/5 Composio integration.
+import { addNode, type CrmNode, watchNodes } from "./people/shared.js";
 import { esc } from "../shared/esc.js";
-import { deleteNote, groupLabel, newNote, type Note, noteWhen, saveNote, watchNotes } from "./notes/shared.js";
+import { goToPerson, takePendingNoteId } from "../shared/handoff.js";
+import { deleteNote, groupLabel, newNote, type Note, noteWhen, saveNote, setNotePeople, watchNotes } from "./notes/shared.js";
 
 export function renderNotes(root: HTMLElement): () => void {
   let notes: Note[] = [];
+  let nodes: CrmNode[] = [];
   let open: string | null = null;
   let query = "";
   let saveTimer: ReturnType<typeof setTimeout> | null = null;
@@ -30,11 +31,13 @@ export function renderNotes(root: HTMLElement): () => void {
               <span class="nsaved" id="nSaved" role="status"></span>
               <button class="pill sm" data-act="ndel" id="nDel">Delete</button>
             </div>
+            <div class="npeople" id="nPeople"></div>
             <input id="nTitle" class="ntitle" placeholder="Title" maxlength="200" aria-label="Title" autocomplete="off">
             <textarea id="nBody" class="nbody" placeholder="Start typing…" aria-label="Note text"></textarea>
           </div>
         </section>
       </div>
+      <datalist id="nNodeList"></datalist>
     </main>`;
 
   const $ = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
@@ -77,6 +80,40 @@ export function renderNotes(root: HTMLElement): () => void {
     }
     const created = noteWhen(n.createdAt);
     $("#nMeta").textContent = `Created ${created}${new Date(n.createdAt).toDateString() !== new Date().toDateString() ? `, ${created}` : ""}`;
+    renderPeople(n);
+  }
+
+  function renderPeople(n: Note): void {
+    const ids = (n.people || []).filter((id) => nodes.some((x) => x.id === id));
+    $("#nPeople").innerHTML =
+      `<span>People</span>` +
+      ids
+        .map((id) => {
+          const x = nodes.find((y) => y.id === id)!;
+          return `<span class="pchip${x.type === "company" ? " cco" : ""}"><button data-act="ngo" data-id="${esc(id)}" title="Open in People">${esc(x.name || "Unnamed")}</button><button class="x" data-act="nunlink" data-id="${esc(id)}" aria-label="Unlink ${esc(x.name || "")}">×</button></span>`;
+        })
+        .join("") +
+      `<input id="nLinkIn" list="nNodeList" placeholder="+ Link a person or company" aria-label="Link a person or company" autocomplete="off">`;
+    $("#nNodeList").innerHTML = nodes
+      .slice()
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map((x) => `<option value="${esc(x.name)}">`)
+      .join("");
+  }
+
+  async function linkTo(name: string): Promise<void> {
+    const n = open && notes.find((x) => x.id === open);
+    const v = name.trim();
+    if (!n || !v) return;
+    let x = nodes.find((y) => y.name.toLowerCase() === v.toLowerCase());
+    if (!x) x = await addNode("person", v);
+    if ((n.people || []).includes(x.id)) return;
+    await setNotePeople(n.id, [...(n.people || []), x.id]);
+    const inp = $<HTMLInputElement>("#nLinkIn");
+    if (inp) {
+      inp.value = "";
+      inp.focus();
+    }
   }
 
   function openNote(id: string | null): void {
@@ -104,7 +141,11 @@ export function renderNotes(root: HTMLElement): () => void {
     const a = b.dataset.act;
     if (a === "nopen") openNote(b.dataset.id!);
     else if (a === "nback") openNote(null);
-    else if (a === "ndel") {
+    else if (a === "ngo") goToPerson(b.dataset.id!);
+    else if (a === "nunlink") {
+      const n = open && notes.find((x) => x.id === open);
+      if (n) await setNotePeople(n.id, (n.people || []).filter((x) => x !== b.dataset.id));
+    } else if (a === "ndel") {
       if (!delArmed) {
         delArmed = true;
         b.textContent = "Confirm delete?";
@@ -140,6 +181,13 @@ export function renderNotes(root: HTMLElement): () => void {
     queueSave(open, { body: $<HTMLTextAreaElement>("#nBody").value });
   });
   root.addEventListener("click", (e) => void onClick(e));
+  root.addEventListener("keydown", (e) => {
+    const target = e.target as HTMLElement;
+    if (target.id === "nLinkIn" && e.key === "Enter") {
+      e.preventDefault();
+      void linkTo((target as HTMLInputElement).value);
+    }
+  });
 
   const onResize = () => {
     if (open) growBody();
@@ -148,12 +196,19 @@ export function renderNotes(root: HTMLElement): () => void {
 
   const stopNotes = watchNotes((n) => {
     notes = n;
+    const pending = takePendingNoteId();
+    if (pending && notes.some((x) => x.id === pending)) openNote(pending);
+    else render();
+  });
+  const stopNodes = watchNodes((n) => {
+    nodes = n;
     render();
   });
 
   return () => {
     if (saveTimer) clearTimeout(saveTimer);
     stopNotes();
+    stopNodes();
     window.removeEventListener("resize", onResize);
   };
 }
