@@ -104,3 +104,4 @@ void (async () => {
   if (token) startSyncLoop();
 })();
 if (isTauri()) void import("./features/timer/tray.js").then((m) => m.startTray());
+if (isTauri()) void import("./features/timer/autostop.js").then((m) => m.startAutostop());

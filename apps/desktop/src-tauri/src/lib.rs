@@ -42,6 +42,29 @@ fn set_device_token(token: String) -> Result<(), String> {
     entry.set_password(&token).map_err(|e| e.to_string())
 }
 
+// Lock / idle stop (DESKTOP.md "Lock / idle stop"): the same two `ioreg`
+// commands legacy ran through its desktop shim, now via
+// std::process::Command. No special macOS entitlement is needed for ioreg
+// (DESKTOP.md "Permissions"). Read from features/timer/autostop.ts.
+#[derive(serde::Serialize)]
+struct IdleState {
+    #[serde(rename = "idleSeconds")]
+    idle_seconds: u64,
+    locked: bool,
+}
+
+fn parse_idle_output(stdout: &str) -> IdleState {
+    let mut nums = stdout.split_whitespace().map(|s| s.parse::<u64>().unwrap_or(0));
+    IdleState { idle_seconds: nums.next().unwrap_or(0), locked: nums.next().unwrap_or(0) > 0 }
+}
+
+#[tauri::command]
+fn probe_idle() -> Result<IdleState, String> {
+    const CMD: &str = "ioreg -c IOHIDSystem -r -k HIDIdleTime -d 1 | awk '/HIDIdleTime/ {print int($NF/1000000000); exit}'; ioreg -n Root -d1 | grep -c '\"CGSSessionScreenIsLocked\"=Yes'";
+    let output = std::process::Command::new("sh").arg("-c").arg(CMD).output().map_err(|e| e.to_string())?;
+    Ok(parse_idle_output(&String::from_utf8_lossy(&output.stdout)))
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     #[allow(unused_imports)]
@@ -49,7 +72,7 @@ pub fn run() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_sql::Builder::default().add_migrations("sqlite:moonshine.db", sql_migrations()).build())
-        .invoke_handler(tauri::generate_handler![get_device_token, set_device_token])
+        .invoke_handler(tauri::generate_handler![get_device_token, set_device_token, probe_idle])
         .setup(|app| {
             #[cfg(target_os = "macos")]
             set_window_background(&app.get_webview_window("main").unwrap());
@@ -71,6 +94,20 @@ mod tests {
         assert_eq!(entry.get_password().unwrap(), "a-test-token");
         entry.delete_credential().unwrap();
         assert!(matches!(entry.get_password(), Err(keyring::Error::NoEntry)));
+    }
+
+    #[test]
+    fn parses_idle_and_locked() {
+        let s = super::parse_idle_output("42\n1\n");
+        assert_eq!(s.idle_seconds, 42);
+        assert!(s.locked);
+    }
+
+    #[test]
+    fn parses_unlocked() {
+        let s = super::parse_idle_output("7\n0\n");
+        assert_eq!(s.idle_seconds, 7);
+        assert!(!s.locked);
     }
 }
 
