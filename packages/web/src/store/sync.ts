@@ -57,7 +57,7 @@ function setSeq(seq: number): void {
   localStorage.setItem(SEQ_KEY, String(seq));
 }
 
-async function api(path: string, init?: RequestInit): Promise<Response> {
+export async function api(path: string, init?: RequestInit): Promise<Response> {
   const token = await getDeviceToken();
   const headers = new Headers(init?.headers);
   if (token) headers.set("Authorization", `Bearer ${token}`);

@@ -5,8 +5,9 @@
 // the page's own heading (legacy changes #dayTitle itself; that coupling
 // isn't carried over).
 import { addTodo } from "./todos/shared.js";
+import { archiveItem, respondInvite, retryPending } from "./briefing/actions.js";
 import { openMailLink } from "./briefing/chrome-tab.js";
-import { type Day, LABEL, openCount, setItemStatus, watchDays } from "./briefing/shared.js";
+import { type Day, LABEL, openCount, RSVP_LABEL, setItemStatus, watchDays } from "./briefing/shared.js";
 import { dayName, today } from "../shared/date.js";
 import { esc } from "../shared/esc.js";
 
@@ -57,14 +58,24 @@ export function renderBriefing(root: HTMLElement): () => void {
       const open = url ? ` <a class="src" href="${esc(url)}" data-act="mail" data-url="${esc(url)}" target="ms-mail" rel="noopener">open ↗</a>` : "";
       const head =
         `<div class="txt"><div class="t">${esc(it.title)} <span class="badge b-${esc(it.tag)}">${esc(it.tag || "Note")}</span><span class="src">${esc(it.source || "")}</span>${open}</div><div class="d">${esc(it.detail)}</div>` +
-        (it.invite?.when ? `<div class="when">${esc(it.invite.when)}</div>` : "") +
+        (it.invite?.when ? `<div class="when">${esc(it.invite.when)}${it.invite.response ? ` · ${esc(RSVP_LABEL[it.invite.response] ?? it.invite.response)}` : ""}</div>` : "") +
         (it.invite?.clash && !it.status ? `<div class="clash">Clashes with ${esc(it.invite.clash)}</div>` : "") +
         (it.more ? (expanded.has(key) ? `<div class="more">${esc(it.more)}</div>` : "") + `<button class="link morebtn" data-act="more" data-key="${esc(key)}" aria-expanded="${expanded.has(key)}">${expanded.has(key) ? "Show less" : "Show more"}</button>` : "") +
         `</div>`;
       const attrs = ` data-day="${esc(day!.id)}" data-id="${esc(it.id)}"`;
-      const acts = it.status
-        ? `<div class="acts" style="align-items:center"><span class="done-tag">${esc(LABEL[it.status] || it.status)}</span><button class="link" data-act="undo"${attrs}>Undo</button></div>`
-        : `<div class="acts"><button class="pill sm" data-act="done"${attrs}>✓ Done</button><button class="pill sm" data-act="move"${attrs}>→ To-do</button></div>`;
+      const archivable = !!(it.threadIds?.length || it.messageIds?.length);
+      const canRsvp = !!it.invite && !it.invite.response;
+      const pendingLabel: Record<string, string> = { archive: "Archiving…", undoArchive: "Undoing…", accepted: "Accepting…", tentative: "Responding…", declined: "Declining…" };
+      const acts = it.pending
+        ? `<div class="acts" style="align-items:center"><span class="done-tag">${esc(pendingLabel[it.pending] ?? "Working…")}</span></div>`
+        : it.status
+          ? `<div class="acts" style="align-items:center"><span class="done-tag">${esc(LABEL[it.status] || it.status)}</span><button class="link" data-act="undo"${attrs}>Undo</button></div>`
+          : `<div class="acts">` +
+            (canRsvp
+              ? `<button class="pill sm" data-act="rsvp" data-response="accepted"${attrs}>Accept</button><button class="pill sm" data-act="rsvp" data-response="tentative"${attrs}>Maybe</button><button class="pill sm" data-act="rsvp" data-response="declined"${attrs}>Decline</button>`
+              : "") +
+            (archivable ? `<button class="pill sm" data-act="archive"${attrs}>Archive</button>` : "") +
+            `<button class="pill sm" data-act="done"${attrs}>✓ Done</button><button class="pill sm" data-act="move"${attrs}>→ To-do</button></div>`;
       rows.push(`<div class="item${it.status ? " closed" : ""}">${head}${acts}</div>`);
     }
     const left = items.length - closed;
@@ -87,7 +98,6 @@ export function renderBriefing(root: HTMLElement): () => void {
         e.preventDefault();
         await openMailLink(b.dataset.url!);
       } else if (a === "done") await setItemStatus(b.dataset.day!, b.dataset.id!, "done");
-      else if (a === "undo") await setItemStatus(b.dataset.day!, b.dataset.id!, "");
       else if (a === "move") {
         const day = days.find((d) => d.id === b.dataset.day);
         const it = day?.items.find((i) => i.id === b.dataset.id);
@@ -95,6 +105,14 @@ export function renderBriefing(root: HTMLElement): () => void {
           await addTodo(it.title, { note: "from briefing", fromItem: `${day!.id}/${it.id}` });
           await setItemStatus(day!.id, it.id, "moved");
         }
+      } else if (a === "archive" || a === "undo" || a === "rsvp") {
+        const day = days.find((d) => d.id === b.dataset.day);
+        const it = day?.items.find((i) => i.id === b.dataset.id);
+        if (!day || !it) return;
+        if (a === "archive") await archiveItem(day.id, it, false);
+        else if (a === "rsvp") await respondInvite(day.id, it, b.dataset.response as "accepted" | "tentative" | "declined");
+        else if (it.status === "archived") await archiveItem(day.id, it, true);
+        else await setItemStatus(day.id, it.id, "");
       }
       return;
     }
@@ -119,10 +137,20 @@ export function renderBriefing(root: HTMLElement): () => void {
   };
   root.addEventListener("click", (e) => void onClick(e));
 
+  let retriedOnMount = false;
   const stopDays = watchDays((d) => {
     days = d;
     render();
+    if (!retriedOnMount) {
+      retriedOnMount = true;
+      void retryPending(days);
+    }
   });
+  const onOnline = () => void retryPending(days);
+  window.addEventListener("online", onOnline);
 
-  return () => stopDays();
+  return () => {
+    stopDays();
+    window.removeEventListener("online", onOnline);
+  };
 }
