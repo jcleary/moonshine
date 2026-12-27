@@ -1,5 +1,6 @@
 import "./styles/base.css";
 import { renderBoard } from "./features/board.js";
+import { renderHours } from "./features/hours.js";
 import { renderPairing } from "./features/pairing.js";
 import { renderPlaceholder } from "./features/placeholder.js";
 import { renderSettings } from "./features/settings.js";
@@ -56,7 +57,7 @@ async function route(): Promise<void> {
     return;
   }
   if (view === "settings") {
-    await renderSettings(container);
+    cleanupView = await renderSettings(container);
     return;
   }
   if (view === "today") {
@@ -69,6 +70,10 @@ async function route(): Promise<void> {
   }
   if (view === "board") {
     cleanupView = renderBoard(container);
+    return;
+  }
+  if (view === "hours") {
+    cleanupView = renderHours(container);
     return;
   }
   renderPlaceholder(container, TABS.find((t) => t.view === view)!.label);

@@ -46,6 +46,18 @@ export function watchCompanies(onNext: (companies: Company[]) => void): () => vo
   );
 }
 
+export async function addCompany(name: string, hourlyRate: number | null): Promise<void> {
+  await db.collection("companies").doc().set({ name, hourlyRate });
+}
+
+export async function updateCompany(id: string, patch: Partial<Company>): Promise<void> {
+  await db.doc(`companies/${id}`).update(patch as Record<string, unknown>);
+}
+
+export async function deleteCompany(id: string): Promise<void> {
+  await db.doc(`companies/${id}`).delete();
+}
+
 export function coById(companies: Company[], id: string): Company | undefined {
   return companies.find((c) => c.id === id);
 }
