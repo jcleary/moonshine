@@ -65,6 +65,50 @@ fn probe_idle() -> Result<IdleState, String> {
     Ok(parse_idle_output(&String::from_utf8_lossy(&output.stdout)))
 }
 
+// Open email in one Chrome tab (DESKTOP.md "Open email in one Chrome tab"):
+// the same AppleScript legacy ran, reusing the tab whose id the frontend
+// hands back in (localStorage, "moonshine-mail-tab"). If Chrome isn't
+// there or Automation access is refused, fall back to the OS's default
+// handler for the URL — the same outcome as before this feature existed.
+const OPEN_MAIL_SCRIPT: &str = r#"
+set u to system attribute "DD_URL"
+set tid to system attribute "DD_TID"
+tell application "Google Chrome"
+  if (count of windows) = 0 then make new window
+  repeat with w in windows
+    repeat with i from 1 to count of tabs of w
+      if (id of tab i of w as text) = tid then
+        set URL of tab i of w to u
+        set active tab index of w to i
+        set index of w to 1
+        activate
+        return tid
+      end if
+    end repeat
+  end repeat
+  set t to make new tab at end of tabs of front window with properties {URL:u}
+  activate
+  return (id of t as text)
+end tell
+"#;
+
+#[tauri::command]
+fn open_in_chrome_tab(url: String, tab_id: Option<String>) -> Result<String, String> {
+    let output = std::process::Command::new("osascript")
+        .arg("-e")
+        .arg(OPEN_MAIL_SCRIPT)
+        .env("DD_URL", &url)
+        .env("DD_TID", tab_id.unwrap_or_default())
+        .output();
+    if let Ok(o) = &output {
+        if o.status.success() {
+            return Ok(String::from_utf8_lossy(&o.stdout).trim().to_string());
+        }
+    }
+    let _ = std::process::Command::new("open").arg(&url).spawn();
+    Err("couldn't reuse a Chrome tab; opened the default browser instead".into())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     #[allow(unused_imports)]
@@ -72,7 +116,7 @@ pub fn run() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_sql::Builder::default().add_migrations("sqlite:moonshine.db", sql_migrations()).build())
-        .invoke_handler(tauri::generate_handler![get_device_token, set_device_token, probe_idle])
+        .invoke_handler(tauri::generate_handler![get_device_token, set_device_token, probe_idle, open_in_chrome_tab])
         .setup(|app| {
             #[cfg(target_os = "macos")]
             set_window_background(&app.get_webview_window("main").unwrap());

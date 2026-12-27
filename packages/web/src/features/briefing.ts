@@ -5,6 +5,7 @@
 // the page's own heading (legacy changes #dayTitle itself; that coupling
 // isn't carried over).
 import { addTodo } from "./todos/shared.js";
+import { openMailLink } from "./briefing/chrome-tab.js";
 import { type Day, LABEL, openCount, setItemStatus, watchDays } from "./briefing/shared.js";
 import { dayName, today } from "../shared/date.js";
 import { esc } from "../shared/esc.js";
@@ -53,7 +54,7 @@ export function renderBriefing(root: HTMLElement): () => void {
       if (it.status && !showDone) continue;
       const key = `${day!.id}|${it.id}`;
       const url = it.url;
-      const open = url ? ` <a class="src" href="${esc(url)}" target="ms-mail" rel="noopener">open ↗</a>` : "";
+      const open = url ? ` <a class="src" href="${esc(url)}" data-act="mail" data-url="${esc(url)}" target="ms-mail" rel="noopener">open ↗</a>` : "";
       const head =
         `<div class="txt"><div class="t">${esc(it.title)} <span class="badge b-${esc(it.tag)}">${esc(it.tag || "Note")}</span><span class="src">${esc(it.source || "")}</span>${open}</div><div class="d">${esc(it.detail)}</div>` +
         (it.invite?.when ? `<div class="when">${esc(it.invite.when)}</div>` : "") +
@@ -82,6 +83,9 @@ export function renderBriefing(root: HTMLElement): () => void {
         if (expanded.has(key)) expanded.delete(key);
         else expanded.add(key);
         render();
+      } else if (a === "mail") {
+        e.preventDefault();
+        await openMailLink(b.dataset.url!);
       } else if (a === "done") await setItemStatus(b.dataset.day!, b.dataset.id!, "done");
       else if (a === "undo") await setItemStatus(b.dataset.day!, b.dataset.id!, "");
       else if (a === "move") {
