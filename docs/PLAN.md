@@ -19,7 +19,7 @@ Single user. The legacy claude.ai artifact stays live until phase 7.
 
 ## Open decisions (ask the owner at the phase that needs them)
 
-1. ~~**Work Log**~~ **Decided:** move Work Log entries and companies into D1 and retire the external MCP connector. Hours become `companies/{id}` and `worklog/{id}` docs, synced like any other collection — no Worker integration endpoint needed, and the Hours tab works fully offline. See docs/DATA_MODEL.md. Imported in phase 1 (`scripts/import`), ported in phase 2.
+1. ~~**Work Log**~~ **Decided:** move Work Log entries and companies into D1 and retire the external MCP connector. Companies are `crm/{id}` company docs (an `onTimer` checkbox controls whether they show in the time tracker) and hours become `worklog/{id}` docs, synced like any other collection — no Worker integration endpoint needed, and the Hours tab works fully offline. See docs/DATA_MODEL.md. Imported in phase 1 (`scripts/import`), ported in phase 2.
 2. **Composio connections:** every account in config needs a Composio connection (mail and calendar). Some may still be on claude.ai's built-in connectors; connect them in Composio before phase 4.
 3. **Code signing:** Apple Developer ID for notarised macOS builds (otherwise right-click to open and re-allow permissions on every update). Google Play or side-loaded APK for Android.
 
@@ -34,7 +34,7 @@ Single user. The legacy claude.ai artifact stays live until phase 7.
 - D1 schema and migrations from `DATA_MODEL.md` (`docs` table + `meta`, `devices`, `pairing_codes`).
 - Endpoints: `POST /auth/pair-code` (admin secret → one-time code), `POST /auth/device` (code → device id + bearer token), `GET /sync?since=<seq>&limit=500`, `POST /sync` (batch of upserts and tombstones), `GET /health`.
 - Config schema (zod) in `packages/shared`; `settings/config` doc.
-- Import script (`scripts/import`): loads the export JSON (preserving ids and `updatedAt`), `config.local.json`, and — now that Work Log is decided (open decision 1) — an optional `data/worklog-export.json` into `companies/` and `worklog/` docs.
+- Import script (`scripts/import`): loads the export JSON (preserving ids and `updatedAt`), `config.local.json`, and — now that Work Log is decided (open decision 1) — an optional `data/worklog-export.json` into `crm/` company docs and `worklog/` docs.
 - **Done when:** import round-trips every collection; an empty pull reads ≤ 2 D1 rows (`meta.rows_read`); LWW and tombstone tests pass; no endpoint scans a whole table.
 
 ### Phase 2: Front end port (web, in a browser against the Worker)

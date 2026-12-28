@@ -52,7 +52,7 @@ describe("buildConfigDoc", () => {
 });
 
 describe("buildWorkLogDocs", () => {
-  it("moves Work Log companies and entries into companies/ and worklog/ docs", () => {
+  it("moves Work Log companies into crm/ company docs (onTimer on) and entries into worklog/ docs", () => {
     const workLog: WorkLogExport = {
       companies: [{ id: 1, name: "Client A", hourly_rate: 75 }],
       entries: [
@@ -71,7 +71,12 @@ describe("buildWorkLogDocs", () => {
     };
     const docs = buildWorkLogDocs(workLog, 999);
     expect(docs).toEqual([
-      { collection: "companies", id: "1", data: { name: "Client A", hourlyRate: 75 }, updatedAt: 999 },
+      {
+        collection: "crm",
+        id: "1",
+        data: { type: "company", name: "Client A", hourlyRate: 75, onTimer: true, createdAt: 999, updatedAt: 999 },
+        updatedAt: 999,
+      },
       {
         collection: "worklog",
         id: "501",

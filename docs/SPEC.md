@@ -48,7 +48,7 @@ Reference implementation: `legacy/index.html`. Tabs: **Today**, **Board**, **Hou
 - Delete with two-step confirm.
 
 ## People (light CRM)
-- People (name, job title, email, phone, location, LinkedIn, notes) and companies (name, website, location, notes). Autosave. Search and filter All / People / Companies.
+- People (name, job title, email, phone, location, LinkedIn, notes) and companies (name, website, location, hourly rate, a "Shown on the Time Tracker" checkbox, notes). Autosave. Search and filter All / People / Companies. A company is the single record for both the CRM and the time tracker/Hours — no separate company list in Settings.
 - **Connections:** picker for an existing record or "New company/person '…'"; relationship (suggestions: works for, founder of, director of, advisor to, client of, reports to, colleague of, introduced by, investor in, partner of, plus used labels); note. Shown as a sentence "Alex Example **works for** Example Corp" on both records; Edit, Remove (confirm). A person is always the subject when linked to a company.
 - **Meeting notes** linked to the record, with "+ New note" pre-linked.
 - Delete removes the record's connections and unlinks it from notes.

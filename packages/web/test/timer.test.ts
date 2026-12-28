@@ -1,11 +1,31 @@
 import { describe, expect, it } from "vitest";
 import { atTime } from "../src/shared/date.js";
-import { commitGroup, editSession, groups, nudgeStart, running, type Company, type Session } from "../src/features/timer/shared.js";
+import { commitGroup, companiesFromCrm, editSession, groups, nudgeStart, running, type Company, type Session } from "../src/features/timer/shared.js";
+import type { CrmNode } from "../src/features/people/shared.js";
 import { db } from "../src/store/localdb.js";
 
 function session(over: Partial<Session>): Session {
   return { id: "s1", company: "Client A", companyId: "c1", date: "2026-01-05", start: 1000, end: 2000, note: "", logged: false, stopReason: "", ...over };
 }
+
+function crmCompany(over: Partial<CrmNode>): CrmNode {
+  return { id: "c1", type: "company", name: "Client A", createdAt: 0, updatedAt: 0, ...over };
+}
+
+describe("companiesFromCrm", () => {
+  it("keeps only companies with onTimer checked, sorted by name", () => {
+    const nodes: CrmNode[] = [
+      crmCompany({ id: "b", name: "Beta Ltd", onTimer: true, hourlyRate: 80 }),
+      crmCompany({ id: "a", name: "Acme", onTimer: true, hourlyRate: null }),
+      crmCompany({ id: "c", name: "Not tracked", onTimer: false }),
+      { id: "p", type: "person", name: "Jane", createdAt: 0, updatedAt: 0, onTimer: true } as CrmNode,
+    ];
+    expect(companiesFromCrm(nodes)).toEqual([
+      { id: "a", name: "Acme", hourlyRate: null },
+      { id: "b", name: "Beta Ltd", hourlyRate: 80 },
+    ]);
+  });
+});
 
 describe("running", () => {
   it("is the most recent session with no end", () => {

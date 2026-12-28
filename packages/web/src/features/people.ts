@@ -68,6 +68,10 @@ export function renderPeople(root: HTMLElement): () => void {
     return `<div class="cf${wide ? " wide" : ""}"><label class="eyebrow" for="cf-${k}">${label}</label><input class="f" id="cf-${k}" data-field="${k}" type="${type}" placeholder="${esc(ph)}" autocomplete="off"></div>`;
   }
 
+  function checkField(k: string, label: string): string {
+    return `<div class="cf"><label class="row" style="gap:8px;align-items:center"><input type="checkbox" id="cf-${k}" data-field="${k}" data-check="1">${label}</label></div>`;
+  }
+
   function renderForm(x: CrmNode): void {
     rendered = x.id;
     delArmed = false;
@@ -76,7 +80,7 @@ export function renderPeople(root: HTMLElement): () => void {
     $("#cForm").innerHTML =
       `<div class="nbar"><button class="link nback" data-act="cback">← People</button><span class="ckind${person ? "" : " company"}">${person ? "Person" : "Company"}</span><span class="nsaved" id="cSaved" role="status"></span><button class="pill sm" data-act="cdel">Delete</button></div>` +
       `<input class="ntitle" data-field="name" placeholder="${person ? "Full name" : "Company name"}" aria-label="Name" maxlength="150" autocomplete="off">` +
-      `<div class="cfields">${person ? field("role", "Job title", "text", "e.g. CTO") + field("email", "Email", "email", "name@company.com") + field("phone", "Phone", "tel") + field("location", "Location", "text") + field("linkedin", "LinkedIn", "url", "https://linkedin.com/in/…", true) : field("website", "Website", "url", "https://…") + field("location", "Location", "text")}</div>` +
+      `<div class="cfields">${person ? field("role", "Job title", "text", "e.g. CTO") + field("email", "Email", "email", "name@company.com") + field("phone", "Phone", "tel") + field("location", "Location", "text") + field("linkedin", "LinkedIn", "url", "https://linkedin.com/in/…", true) : field("website", "Website", "url", "https://…") + field("location", "Location", "text") + field("hourlyRate", "Hourly rate (£)", "number", "e.g. 75") + checkField("onTimer", "Shown on the Time Tracker")}</div>` +
       `<div class="csec"><h2>Notes</h2><textarea class="cabout" data-field="about" aria-label="Notes about ${esc(x.name || "")}" placeholder="Anything worth remembering…"></textarea></div>` +
       `<div class="csec"><h2>Connections <span class="n" id="cConnN"></span></h2><div class="cconn" id="cConn"></div>` +
       `<form class="cadd" id="cAdd"><input class="f" id="cTo" list="cNodeList" placeholder="${person ? "Company or person" : "Person or company"}" aria-label="Connect to" autocomplete="off">` +
@@ -91,6 +95,10 @@ export function renderPeople(root: HTMLElement): () => void {
   function syncFields(x: CrmNode, all = false): void {
     root.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("#cForm [data-field]").forEach((el) => {
       if (all || document.activeElement !== el) {
+        if (el instanceof HTMLInputElement && el.dataset.check) {
+          el.checked = !!(x as unknown as Record<string, boolean>)[el.dataset.field!];
+          return;
+        }
         const v = (x as unknown as Record<string, string>)[el.dataset.field!] || "";
         if (el.value !== v) el.value = v;
       }
@@ -176,7 +184,8 @@ export function renderPeople(root: HTMLElement): () => void {
     const f = el.dataset.field;
     const x = open && cNode(nodes, open);
     if (!f || !x) return;
-    await updateNode(x.id, { [f]: el.value } as Partial<CrmNode>);
+    const value = el instanceof HTMLInputElement && el.dataset.check ? el.checked : f === "hourlyRate" ? (el.value === "" ? null : Number(el.value)) : el.value;
+    await updateNode(x.id, { [f]: value } as Partial<CrmNode>);
     if (f === "name" || f === "role") {
       const a = document.activeElement;
       render();

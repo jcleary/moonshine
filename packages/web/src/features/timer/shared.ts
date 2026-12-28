@@ -6,6 +6,7 @@
 // Likewise sleep/lock/idle auto-stop is Tauri-only (phase 3, DESKTOP.md).
 import { atTime, round5, today } from "../../shared/date.js";
 import { db } from "../../store/localdb.js";
+import type { CrmNode } from "../people/shared.js";
 
 export interface Session {
   id: string;
@@ -36,26 +37,18 @@ export function watchSessions(onNext: (sessions: Session[]) => void): () => void
   return db.collection("sessions").onSnapshot((snap) => onNext(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Session, "id">) }))));
 }
 
+// Companies are crm/{id} docs with type "company" (People → Companies manages
+// them); only those with onTimer checked show up here, so the client list
+// doesn't fill with every company ever met without being asked to track time.
+export function companiesFromCrm(nodes: CrmNode[]): Company[] {
+  return nodes
+    .filter((n) => n.type === "company" && n.onTimer)
+    .map((n) => ({ id: n.id, name: n.name, hourlyRate: n.hourlyRate ?? null }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
 export function watchCompanies(onNext: (companies: Company[]) => void): () => void {
-  return db.collection("companies").onSnapshot((snap) =>
-    onNext(
-      snap.docs
-        .map((d) => ({ id: d.id, ...(d.data() as Omit<Company, "id">) }))
-        .sort((a, b) => a.name.localeCompare(b.name)),
-    ),
-  );
-}
-
-export async function addCompany(name: string, hourlyRate: number | null): Promise<void> {
-  await db.collection("companies").doc().set({ name, hourlyRate });
-}
-
-export async function updateCompany(id: string, patch: Partial<Company>): Promise<void> {
-  await db.doc(`companies/${id}`).update(patch as Record<string, unknown>);
-}
-
-export async function deleteCompany(id: string): Promise<void> {
-  await db.doc(`companies/${id}`).delete();
+  return db.collection("crm").onSnapshot((snap) => onNext(companiesFromCrm(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<CrmNode, "id">) })))));
 }
 
 export function coById(companies: Company[], id: string): Company | undefined {

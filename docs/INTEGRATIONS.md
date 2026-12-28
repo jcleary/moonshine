@@ -11,7 +11,7 @@ Every external call the legacy app makes, and what replaces it. In the new app *
 | `gmail` (Gmail or Google Workspace) | `gmail` toolkit | `googlecalendar` toolkit |
 | `outlook` (Microsoft 365) | `outlook` toolkit | `outlook` toolkit (calendar tools) |
 
-Other services, if configured: `freeagent` (invoicing), `zoom` (briefing job only). Work Log is no longer an external integration: it's rolled into D1 (`companies/`, `worklog/`, see DATA_MODEL.md) and syncs like any other collection.
+Other services, if configured: `freeagent` (invoicing), `zoom` (briefing job only). Work Log is no longer an external integration: it's rolled into D1 (companies are `crm/{id}` company docs, hours are `worklog/`, see DATA_MODEL.md) and syncs like any other collection.
 
 Keep each integration behind a small interface in the Worker (`MailProvider`, `CalendarProvider`, `InvoiceProvider`) so official Google/Microsoft APIs can replace Composio later.
 
@@ -27,7 +27,7 @@ Keep each integration behind a small interface in the Worker (`MailProvider`, `C
 | Invoice | Composio `FREEAGENT_LIST_CONTACTS {view:"clients"}`, `FREEAGENT_LIST_INVOICES {contact, view:"last_12_months", per_page:100, nested_invoice_items:true}`, `FREEAGENT_CREATE_INVOICE`, `FREEAGENT_UPDATE_INVOICE {id, invoice:{discount_percent, bank_account}}` | create doesn't accept discount/bank, so update after. Drafts only, emails off |
 | Open email | AppleScript to reuse one Chrome tab (DESKTOP.md) | macOS only; Android opens the URL |
 
-The Hours tab and "Commit timer hours" are no longer a Worker call: they read and write `companies/` and `worklog/` docs through sync, same as every other collection.
+The Hours tab and "Commit timer hours" are no longer a Worker call: they read and write `crm/` company docs and `worklog/` docs through sync, same as every other collection.
 
 ## Invoice rules (from the legacy implementation)
 - One invoice line per week (Mon–Sun). The line description comes from `config.freeagent.invoiceDefaults.itemDescription` (default `Week commencing {d}/{m}/{yyyy}`, no zero padding).

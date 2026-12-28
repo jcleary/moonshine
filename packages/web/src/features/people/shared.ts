@@ -17,6 +17,8 @@ export interface CrmNode {
   linkedin?: string;
   website?: string;
   about?: string;
+  hourlyRate?: number | null;
+  onTimer?: boolean;
   createdAt: number;
   updatedAt: number;
 }

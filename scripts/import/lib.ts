@@ -65,14 +65,14 @@ export function buildConfigDoc(config: Config, importedAt: number): ImportDoc {
   return { collection: "settings", id: "config", data: config, updatedAt: importedAt };
 }
 
-/** Companies and their logged hours, moved from the external Work Log connector into D1. */
+/** Companies and their logged hours, moved from the external Work Log connector into D1. Companies become crm/{id} company docs (DATA_MODEL.md), onTimer defaulted on since they came from Work Log. */
 export function buildWorkLogDocs(workLog: WorkLogExport, importedAt: number): ImportDoc[] {
   const docs: ImportDoc[] = [];
   for (const company of workLog.companies) {
     docs.push({
-      collection: "companies",
+      collection: "crm",
       id: String(company.id),
-      data: { name: company.name, hourlyRate: company.hourly_rate ?? null },
+      data: { type: "company", name: company.name, hourlyRate: company.hourly_rate ?? null, onTimer: true, createdAt: importedAt, updatedAt: importedAt },
       updatedAt: importedAt,
     });
   }

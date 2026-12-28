@@ -48,8 +48,9 @@ At most one open session (`end: null`). Ids are made on the device.
 ### `crm/{id}`: people and companies
 ```
 person:  { type: "person", name, role?, email?, phone?, location?, linkedin?, about?, createdAt, updatedAt }
-company: { type: "company", name, website?, location?, about?, createdAt, updatedAt }
+company: { type: "company", name, website?, location?, about?, hourlyRate?: number|null, onTimer?: bool, createdAt, updatedAt }
 ```
+`onTimer` (missing = not shown) controls whether the company appears as a client in the time tracker and Hours — one company record, not a separate list. `hourlyRate` feeds the timer's "Commit timer hours" default and FreeAgent invoicing.
 
 ### `crmlinks/{id}`: connections, read as "a <label> b"
 ```
@@ -62,18 +63,17 @@ When a person meets a company, the person is `a`.
 { companyId, company, contact, reference, url, weeks: ["YYYY-MM-DD" Mondays], createdAt }
 ```
 
-### `companies/{id}` and `worklog/{id}`: Work Log, rolled into this app's own database
-Work Log was a separate custom MCP connector (`list_companies`, `log_time`, `query_hours`, `update_entry`, `delete_entry`, `export_csv`, `set_hourly_rate`). Decision (PLAN.md, open decision 1): move it into D1 and retire the connector, so the Hours tab works offline like everything else — no Worker integration endpoint, just sync.
+### `worklog/{id}`: Work Log, rolled into this app's own database
+Work Log was a separate custom MCP connector (`list_companies`, `log_time`, `query_hours`, `update_entry`, `delete_entry`, `export_csv`, `set_hourly_rate`). Decision (PLAN.md, open decision 1): move it into D1 and retire the connector, so the Hours tab works offline like everything else — no Worker integration endpoint, just sync. Companies are the `crm/{id}` company docs above (not a separate `companies` collection); `companyId` on a `worklog`/`sessions`/`invoices` doc is a `crm` id.
 ```
-companies/{id}: { name, hourlyRate: number|null }        // id = the old Work Log company id, kept stable
-worklog/{id}:   { companyId, company, date: "YYYY-MM-DD", start, end, hours, notes, hourlyRate: number|null }
+worklog/{id}: { companyId, company, date: "YYYY-MM-DD", start, end, hours, notes, hourlyRate: number|null }
 ```
-`id` keeps the Work Log company id so `config.freeagent.clients[].workLogCompanyId` still matches. "Commit timer hours" (one entry per company per day, rounded to 5 min) writes a `worklog/{id}` doc instead of calling `log_time`.
+`config.freeagent.clients[].workLogCompanyId` matches against this same `companyId` (the name is historical; it's the crm company's id). "Commit timer hours" (one entry per company per day, rounded to 5 min) writes a `worklog/{id}` doc instead of calling `log_time`.
 
 ### `settings/*`
 - `settings/config` (new): the personal configuration from `config.example.json` (accounts, owner, FreeAgent, invoice defaults). Synced like any other doc; never in the repo. See CONFIG.md.
 - `settings/tags`: `{ list: [names] }`, the Board tag list.
-- ~~`settings/companies`~~: replaced by `companies/*` above.
+- ~~`settings/companies`~~: replaced by `crm/{id}` company docs above.
 
 ### Device-only state (localStorage today, local SQLite or preferences in Tauri; not synced)
 `dd-device` (device id), `dd-pending-sessions` (unsynced timer writes; replaced by the outbox), `dd-sessions-cache`, `dd-note-<id>` (unsynced note copy; replaced by the outbox), `dd-board-filter`, `dd-board-col`, `dd-crm-kind`, `dd-inv-client`, `dd-mail-tab` (Chrome tab id for "open ↗").
