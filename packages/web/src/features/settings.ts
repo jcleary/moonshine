@@ -1,10 +1,7 @@
 // New in Moonshine (CONFIG.md "Add a Settings screen to edit config"). Edits
 // `settings/config` as JSON, validated against the same zod schema the
 // Worker and import script use, before it's written and synced.
-//
-// Companies live in People → Companies (crm/{id}, type "company") with an
-// "onTimer" checkbox for whether they show up in the time tracker, rather
-// than a separate list here — one company record instead of two.
+// Companies are managed in People, not here (crm/{id}, type "company").
 import { isTauri } from "@tauri-apps/api/core";
 import { parseConfig } from "@moonshine/shared";
 import { esc } from "../shared/esc.js";
@@ -28,11 +25,6 @@ export async function renderSettings(root: HTMLElement): Promise<() => void> {
           <span id="configStatus" class="small" style="color:var(--ink3)"></span>
         </div>
         <p class="err" id="configErr" hidden></p>
-      </section>
-
-      <section class="card white" style="max-width:720px;margin:24px auto">
-        <h2>Companies</h2>
-        <p style="color:var(--ink3)">Managed in <a href="#people">People → Companies</a>: each company has a "Shown on the Time Tracker" checkbox and an hourly rate.</p>
       </section>
 
       ${
