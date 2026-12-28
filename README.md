@@ -26,7 +26,7 @@ This repository is being rebuilt from a working prototype with Claude Code. Star
 2. `npm run build` and `npm run test` run every workspace's type check and Vitest suite.
 3. `cp worker/.dev.vars.example worker/.dev.vars` and set a real `ADMIN_SECRET` (used to issue device-pairing codes; never commit this file).
 4. `cd worker && npx wrangler d1 migrations apply moonshine --local` creates the local D1 schema (no Cloudflare account or network needed).
-5. Copy `private/config.local.json` to the repo root and `npm run import:data` to load it (and `data/daily-desk-export-*.json`, if present) into that local database.
+5. Copy `private/config.local.json` to the repo root and `npm run import:data` to load it (and `data/daily-desk-export-*.json`, if present) into that local database. Add `-- --remote` to import into the real deployed database instead (via `wrangler d1 execute --remote`, since D1 has no remote binding for scripts to write through directly) — a deliberate step against real data, same caution as deploying.
 6. `cd worker && npx wrangler dev` serves `/health`, `/auth/pair-code`, `/auth/device`, `/sync` against the local database.
 
 Creating the real Cloudflare D1 database (`wrangler d1 create`) and deploying the Worker are separate, deliberate steps — ask before doing either.
