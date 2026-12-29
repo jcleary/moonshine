@@ -14,7 +14,10 @@ async function archiveGmail(ids: string[], undo: boolean, connectedAccountId: st
       undo ? { thread_id: threadId, add_label_ids: ["INBOX"] } : { thread_id: threadId, remove_label_ids: ["INBOX"] },
       env,
     );
-    if (!result.successful && !isNotFound(result)) throw new Error(result.error ?? "Gmail didn't confirm the change");
+    if (!result.successful && !isNotFound(result)) {
+      console.error("Gmail archive result", JSON.stringify(result));
+      throw new Error(typeof result.error === "string" ? result.error : "Gmail didn't confirm the change");
+    }
   }
 }
 
@@ -24,7 +27,10 @@ async function archiveOutlook(ids: string[], undo: boolean, connectedAccountId: 
   if (undo) return;
   for (const messageId of ids) {
     const result = await execute("OUTLOOK_MOVE_MESSAGE", connectedAccountId, { message_id: messageId, destination_id: "archive" }, env);
-    if (!result.successful && !isNotFound(result)) throw new Error(result.error ?? "Outlook didn't confirm the move");
+    if (!result.successful && !isNotFound(result)) {
+      console.error("Outlook archive result", JSON.stringify(result));
+      throw new Error(typeof result.error === "string" ? result.error : "Outlook didn't confirm the move");
+    }
   }
 }
 
