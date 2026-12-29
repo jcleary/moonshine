@@ -14,10 +14,16 @@ export interface ComposioResult {
 export type ComposioClient = (toolSlug: string, connectedAccountId: string, args: Record<string, unknown>, env: Env) => Promise<ComposioResult>;
 
 export const executeTool: ComposioClient = async (toolSlug, connectedAccountId, args, env) => {
-  const res = await fetch(`https://backend.composio.dev/api/v3/tools/execute/${toolSlug}`, {
+  // v3.1, not v3: v3 pins tools to their oldest version by default, and
+  // some (OUTLOOK_MOVE_MESSAGE included) 404 as "not found" under it. v3.1
+  // defaults to the latest version with no extra parameter needed.
+  const res = await fetch(`https://backend.composio.dev/api/v3.1/tools/execute/${toolSlug}`, {
     method: "POST",
     headers: { "x-api-key": env.COMPOSIO_API_KEY, "Content-Type": "application/json" },
-    body: JSON.stringify({ connected_account_id: connectedAccountId, arguments: args }),
+    // user_id is required even with an explicit connected_account_id. Single
+    // user, single Composio entity: "default" is the one every account was
+    // connected under (Composio's own default when none is set explicitly).
+    body: JSON.stringify({ connected_account_id: connectedAccountId, user_id: "default", arguments: args }),
   });
   return (await res.json()) as ComposioResult;
 };
