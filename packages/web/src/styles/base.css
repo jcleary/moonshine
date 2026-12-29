@@ -10,7 +10,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
 :focus-visible{outline:2px solid var(--cobalt);outline-offset:2px}
 .mono{font-family:"DM Mono",ui-monospace,monospace;font-variant-numeric:tabular-nums}
-.top{display:flex;align-items:center;gap:14px;padding:10px 24px 10px 84px;min-height:52px;background:var(--cream);border-bottom:1px solid var(--rule);flex-wrap:wrap;app-region:drag;-webkit-app-region:drag;position:sticky;top:0;z-index:5}
+.top{display:flex;align-items:center;gap:14px;padding:calc(10px + env(safe-area-inset-top)) 24px 10px 84px;min-height:52px;background:var(--cream);border-bottom:1px solid var(--rule);flex-wrap:wrap;app-region:drag;-webkit-app-region:drag;position:sticky;top:0;z-index:5}
 .top button,.top a,.top nav,.top input{app-region:no-drag;-webkit-app-region:no-drag}
 .mark{width:28px;height:28px;border-radius:7px;background:var(--ink);color:var(--sun);display:grid;place-items:center;font:800 12px "Bricolage Grotesque",sans-serif;letter-spacing:-.02em}
 .brand{font:800 17px "Bricolage Grotesque",sans-serif;letter-spacing:-.02em}

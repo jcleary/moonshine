@@ -3161,6 +3161,7 @@ name = "moonshine"
 version = "0.1.0"
 dependencies = [
  "keyring",
+ "keyring-core",
  "objc2",
  "objc2-app-kit",
  "serde",

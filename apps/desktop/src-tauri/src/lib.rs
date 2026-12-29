@@ -26,23 +26,26 @@ fn sql_migrations() -> Vec<tauri_plugin_sql::Migration> {
 // keyring::use_native_store (called once in run()'s setup) picks macOS
 // Keychain or the Android Shared Preferences store, so pairing actually
 // persists a token on Android instead of silently failing after the device
-// is already created server-side.
+// is already created server-side. Entries go through keyring_core directly
+// rather than keyring's own v1-compatible Entry type, which has its own
+// separate, Android-excluded auto-store-selection that ignores
+// use_native_store entirely and always fails with NoDefaultStore there.
 const KEYCHAIN_SERVICE: &str = "dev.moonshine.app";
 const KEYCHAIN_ACCOUNT: &str = "device-token";
 
 #[tauri::command]
 fn get_device_token() -> Result<Option<String>, String> {
-    let entry = keyring::Entry::new(KEYCHAIN_SERVICE, KEYCHAIN_ACCOUNT).map_err(|e| e.to_string())?;
+    let entry = keyring_core::Entry::new(KEYCHAIN_SERVICE, KEYCHAIN_ACCOUNT).map_err(|e| e.to_string())?;
     match entry.get_password() {
         Ok(token) => Ok(Some(token)),
-        Err(keyring::Error::NoEntry) => Ok(None),
+        Err(keyring_core::Error::NoEntry) => Ok(None),
         Err(e) => Err(e.to_string()),
     }
 }
 
 #[tauri::command]
 fn set_device_token(token: String) -> Result<(), String> {
-    let entry = keyring::Entry::new(KEYCHAIN_SERVICE, KEYCHAIN_ACCOUNT).map_err(|e| e.to_string())?;
+    let entry = keyring_core::Entry::new(KEYCHAIN_SERVICE, KEYCHAIN_ACCOUNT).map_err(|e| e.to_string())?;
     entry.set_password(&token).map_err(|e| e.to_string())
 }
 
@@ -154,11 +157,11 @@ mod tests {
     #[test]
     fn keychain_round_trip() {
         let _ = keyring::use_native_store(false);
-        let entry = keyring::Entry::new(super::KEYCHAIN_SERVICE, "test-account").unwrap();
+        let entry = keyring_core::Entry::new(super::KEYCHAIN_SERVICE, "test-account").unwrap();
         entry.set_password("a-test-token").unwrap();
         assert_eq!(entry.get_password().unwrap(), "a-test-token");
         entry.delete_credential().unwrap();
-        assert!(matches!(entry.get_password(), Err(keyring::Error::NoEntry)));
+        assert!(matches!(entry.get_password(), Err(keyring_core::Error::NoEntry)));
     }
 
     #[cfg(desktop)]
