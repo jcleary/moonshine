@@ -13,6 +13,9 @@ export async function renderSettings(root: HTMLElement): Promise<() => void> {
   const desktop = isTauri();
   const autostart = desktop ? await import("@tauri-apps/plugin-autostart") : null;
   const autostartOn = autostart ? await autostart.isEnabled() : false;
+  // tauri.conf.json's "version" (bumped per build) so a "which build is this
+  // phone/Mac actually on" question has a quick answer, not a guess.
+  const version = isTauri() ? await import("@tauri-apps/api/app").then((m) => m.getVersion()) : null;
 
   root.innerHTML = `
     <div class="wrap">
@@ -38,6 +41,8 @@ export async function renderSettings(root: HTMLElement): Promise<() => void> {
       </section>`
           : ""
       }
+
+      ${version ? `<p class="small" style="text-align:center;color:var(--ink3)">Moonshine v${esc(version)}</p>` : ""}
     </div>`;
 
   root.querySelector("#saveConfig")!.addEventListener("click", async () => {
