@@ -64,7 +64,7 @@ async function route(): Promise<void> {
     return;
   }
   if (view === "today") {
-    cleanupView = renderToday(container, () => (location.hash = "times"));
+    cleanupView = await renderToday(container, () => (location.hash = "times"));
     return;
   }
   if (view === "times") {

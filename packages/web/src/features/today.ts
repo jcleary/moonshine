@@ -1,18 +1,22 @@
 // Today tab (private/legacy/index.html renderTodos, lines ~948-976, plus the
 // #todayView markup). Briefing and the time tracker are still placeholders
 // (separate commits); this ports the to-do list, which Board also shares.
+import { isTauri } from "@tauri-apps/api/core";
 import { esc } from "../shared/esc.js";
 import { dayName, ymd } from "../shared/date.js";
 import { renderBriefing } from "./briefing.js";
 import { renderTimer } from "./timer.js";
 import { addTodo, onList, saveTodo, tagChips, type Todo, watchTags, watchTodos } from "./todos/shared.js";
 
-export function renderToday(root: HTMLElement, openTimes: () => void): () => void {
+export async function renderToday(root: HTMLElement, openTimes: () => void): Promise<() => void> {
   let todos: Todo[] = [];
   let tags: string[] = [];
   let showDone = false;
   let editing: string | null = null;
   let draft = "";
+  // Shown here too (not just Settings) so which build a device is actually
+  // running has a quick answer on the phone's main screen.
+  const version = isTauri() ? await import("@tauri-apps/api/app").then((m) => m.getVersion()) : null;
 
   root.innerHTML = `
     <main class="wrap">
@@ -39,6 +43,8 @@ export function renderToday(root: HTMLElement, openTimes: () => void): () => voi
           <div id="timerMount"></div>
         </section>
       </div>
+
+      ${version ? `<p class="small" style="text-align:center;color:var(--ink3)">Moonshine v${esc(version)}</p>` : ""}
     </main>`;
 
   const $ = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
