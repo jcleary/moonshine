@@ -23,10 +23,10 @@ fn sql_migrations() -> Vec<tauri_plugin_sql::Migration> {
 // read and written from store/keychain.ts. keyring's "no entry yet" error
 // just means not paired yet, so get_device_token turns it into `None`
 // rather than an error the JS side would have to special-case.
-// shortcut: keyring 3.6's "apple-native" feature only backs macOS/iOS, so on
-// Android these fall back to keyring's in-memory mock store (not persisted,
-// not the real Keystore) — fine for this build smoke test, revisit with
-// keyring 4's android-native-keyring-store before a real device install.
+// keyring::use_native_store (called once in run()'s setup) picks macOS
+// Keychain or the Android Shared Preferences store, so pairing actually
+// persists a token on Android instead of silently failing after the device
+// is already created server-side.
 const KEYCHAIN_SERVICE: &str = "dev.moonshine.app";
 const KEYCHAIN_ACCOUNT: &str = "device-token";
 
@@ -136,6 +136,7 @@ pub fn run() {
 
     builder
         .setup(|#[allow(unused_variables)] app| {
+            keyring::use_native_store(false).expect("no OS-provided credential store on this platform");
             #[cfg(target_os = "macos")]
             set_window_background(&app.get_webview_window("main").unwrap());
             #[cfg(desktop)]
@@ -152,6 +153,7 @@ mod tests {
     // it never collides with the app's actual device-token entry.
     #[test]
     fn keychain_round_trip() {
+        let _ = keyring::use_native_store(false);
         let entry = keyring::Entry::new(super::KEYCHAIN_SERVICE, "test-account").unwrap();
         entry.set_password("a-test-token").unwrap();
         assert_eq!(entry.get_password().unwrap(), "a-test-token");
