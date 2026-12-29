@@ -188,7 +188,7 @@ fn build_tray(app: &tauri::App) -> tauri::Result<()> {
     use tauri::Manager;
 
     TrayIconBuilder::with_id("main")
-        .icon(app.default_window_icon().cloned().unwrap())
+        .icon_templated(tauri::include_image!("./icons/tray-icon.png"))
         .on_tray_icon_event(|tray, event| {
             if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event {
                 let app = tray.app_handle();
