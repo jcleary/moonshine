@@ -28,7 +28,7 @@ function currentView(): string {
 function shellHtml(): string {
   return `
     <header class="top" data-tauri-drag-region>
-      <div class="mark" aria-hidden="true">MS</div>
+      <img class="mark" src="/icon.png" alt="" />
       <span class="brand">Moonshine</span>
       <nav class="tabs" aria-label="Views">
         ${TABS.map((t) => `<a href="${t.hash || "#"}" id="${t.id}">${t.label}</a>`).join("")}
