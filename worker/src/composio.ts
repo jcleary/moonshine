@@ -20,10 +20,15 @@ export const executeTool: ComposioClient = async (toolSlug, connectedAccountId, 
   const res = await fetch(`https://backend.composio.dev/api/v3.1/tools/execute/${toolSlug}`, {
     method: "POST",
     headers: { "x-api-key": env.COMPOSIO_API_KEY, "Content-Type": "application/json" },
-    // user_id is required even with an explicit connected_account_id. Single
-    // user, single Composio entity: "default" is the one every account was
-    // connected under (Composio's own default when none is set explicitly).
-    body: JSON.stringify({ connected_account_id: connectedAccountId, user_id: "default", arguments: args }),
+    // user_id is required even with an explicit connected_account_id.
+    // shortcut: hardcoded because every account in this Composio project
+    // shares one user_id (confirmed via GET /connected_accounts); move to
+    // config if the project ever has more than one.
+    body: JSON.stringify({
+      connected_account_id: connectedAccountId,
+      user_id: "pg-test-63089268-5be3-40e9-8a7c-1bfbc0704f96",
+      arguments: args,
+    }),
   });
   return (await res.json()) as ComposioResult;
 };
