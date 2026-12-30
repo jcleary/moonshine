@@ -9,19 +9,24 @@ import { renderPlaceholder } from "./features/placeholder.js";
 import { renderSettings } from "./features/settings.js";
 import { renderTimes } from "./features/times.js";
 import { renderToday } from "./features/today.js";
+import { isAndroid } from "./shared/platform.js";
 import { getDeviceToken, startSyncLoop } from "./store/sync.js";
 
+// Settings isn't a tab: on Tauri (desktop and Android alike) it's reached
+// another way (the macOS app menu; Android has none yet, see main() below),
+// so it's only shown in the tab bar for the plain browser dev build.
 const TABS = [
   { hash: "", id: "tabToday", view: "today", label: "Today" },
   { hash: "#board", id: "tabBoard", view: "board", label: "Board" },
   { hash: "#hours", id: "tabHours", view: "hours", label: "Hours" },
   { hash: "#notes", id: "tabNotes", view: "notes", label: "Notes" },
-  { hash: "#people", id: "tabPeople", view: "people", label: "People" },
-  { hash: "#settings", id: "tabSettings", view: "settings", label: "Settings" },
+  { hash: "#people", id: "tabPeople", view: "people", label: "CRM" },
+  ...(isTauri() ? [] : [{ hash: "#settings", id: "tabSettings", view: "settings", label: "Settings" }]),
 ];
 
 function currentView(): string {
   const hash = location.hash;
+  if (hash === "#settings") return "settings";
   return TABS.find((t) => t.hash === hash)?.view ?? "today";
 }
 
@@ -101,7 +106,13 @@ void route();
 void (async () => {
   const token = await getDeviceToken();
   setStatus(token ? "Synced" : "Not paired");
-  if (token) startSyncLoop();
+  if (token) {
+    startSyncLoop();
+    void import("./features/todos/migrate.js")
+      .then((m) => m.migrateLegacyTags())
+      .catch((e) => console.error("migrateLegacyTags failed", e));
+  }
 })();
 if (isTauri()) void import("./features/timer/tray.js").then((m) => m.startTray());
 if (isTauri()) void import("./features/timer/autostop.js").then((m) => m.startAutostop());
+if (isTauri() && !isAndroid()) void import("./features/menu.js").then((m) => m.startMenu());

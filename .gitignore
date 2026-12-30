@@ -1,3 +1,5 @@
+# local Claude Code state (worktrees, settings)
+.claude/
 # personal or local only
 private/
 data/*.json

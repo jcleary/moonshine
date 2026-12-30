@@ -19,6 +19,7 @@ export interface CrmNode {
   about?: string;
   hourlyRate?: number | null;
   onTimer?: boolean;
+  isTag?: boolean; // shown as a Board tag (todos/shared.ts's Tag, crmRef === this id)
   createdAt: number;
   updatedAt: number;
 }
@@ -74,7 +75,28 @@ export async function updateNode(id: string, patch: Partial<CrmNode>): Promise<v
   await db.doc(`crm/${id}`).update({ ...patch, updatedAt: Date.now() });
 }
 
-export async function deleteNode(id: string, links: CrmLink[], notes: Note[]): Promise<void> {
+/** Collections where a company id can be a foreign key, and the label to use when blocking a delete. */
+const COMPANY_REFS: [collection: string, label: string][] = [
+  ["sessions", "timer session"],
+  ["worklog", "logged hour"],
+  ["invoices", "invoice"],
+];
+
+/** For a company, what connected data (other than crmlinks/notes, which deleteNode cleans up itself) still references it. */
+export async function companyRefs(id: string): Promise<string[]> {
+  const found: string[] = [];
+  for (const [collection, label] of COMPANY_REFS) {
+    const snap = await db.collection(collection).where("companyId", "==", id).get();
+    if (snap.docs.length) found.push(`${snap.docs.length} ${label}${snap.docs.length > 1 ? "s" : ""}`);
+  }
+  return found;
+}
+
+export async function deleteNode(id: string, links: CrmLink[], notes: Note[], nodes: CrmNode[]): Promise<void> {
+  if (cNode(nodes, id)?.type === "company") {
+    const refs = await companyRefs(id);
+    if (refs.length) throw new Error(`Can't delete: still has ${refs.join(" and ")}.`);
+  }
   await Promise.all(links.filter((l) => l.a === id || l.b === id).map((l) => db.doc(`crmlinks/${l.id}`).delete()));
   await Promise.all(
     notes

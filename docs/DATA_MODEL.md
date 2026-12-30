@@ -28,7 +28,7 @@ Item status changes are written by the app (Done, Archive & done, → To-do, Und
   archived?, meeting?: "<meeting name>, <Ddd d Mon>",
   col?: "backlog"|"notstarted"|"inprogress"|"waiting",   // never "done"; Done = done:true
   onList?: bool,       // missing = shown on the Today list
-  tags?: [names], order?: number }
+  tags?: [tag ids], order?: number }
 ```
 
 ### `sessions/{id}`: time tracker sessions
@@ -47,10 +47,10 @@ At most one open session (`end: null`). Ids are made on the device.
 
 ### `crm/{id}`: people and companies
 ```
-person:  { type: "person", name, role?, email?, phone?, location?, linkedin?, about?, createdAt, updatedAt }
-company: { type: "company", name, website?, location?, about?, hourlyRate?: number|null, onTimer?: bool, createdAt, updatedAt }
+person:  { type: "person", name, role?, email?, phone?, location?, linkedin?, about?, isTag?: bool, createdAt, updatedAt }
+company: { type: "company", name, website?, location?, about?, hourlyRate?: number|null, onTimer?: bool, isTag?: bool, createdAt, updatedAt }
 ```
-`onTimer` (missing = not shown) controls whether the company appears as a client in the time tracker and Hours — one company record, not a separate list. `hourlyRate` feeds the timer's "Commit timer hours" default and FreeAgent invoicing.
+`onTimer` (missing = not shown) controls whether the company appears as a client in the time tracker and Hours — one company record, not a separate list. `hourlyRate` feeds the timer's "Commit timer hours" default and FreeAgent invoicing. `isTag` (missing = not shown) controls whether the record also appears as a Board tag — see `tags/{name}` below.
 
 ### `crmlinks/{id}`: connections, read as "a <label> b"
 ```
@@ -72,8 +72,14 @@ worklog/{id}: { companyId, company, date: "YYYY-MM-DD", start, end, hours, notes
 
 ### `settings/*`
 - `settings/config` (new): the personal configuration from `config.example.json` (accounts, owner, FreeAgent, invoice defaults). Synced like any other doc; never in the repo. See CONFIG.md.
-- `settings/tags`: `{ list: [names] }`, the Board tag list.
+- ~~`settings/tags`~~: replaced by `tags/{name}` docs below.
 - ~~`settings/companies`~~: replaced by `crm/{id}` company docs above.
+
+### `tags/{name}`: the Board tag list
+```
+{ name, crmRef?: "<crm id>", order: number, createdAt, updatedAt? }
+```
+A tag's id is the name it was created with (so it sorts and links the same way `settings/*` docs do), and stays stable even after a rename — `name` is what's displayed, `id` is what `todos/{id}.tags` references. `crmRef` is set when the tag mirrors a CRM company or person (`crm/{id}.isTag: true`; toggling that checkbox creates or removes the linked tag doc, blocked while any to-do still carries it). A to-do made from a briefing item ("→ To-do") is auto-tagged with any CRM-linked tag whose name appears in the item's title or detail.
 
 ### Device-only state (localStorage today, local SQLite or preferences in Tauri; not synced)
 `dd-device` (device id), `dd-pending-sessions` (unsynced timer writes; replaced by the outbox), `dd-sessions-cache`, `dd-note-<id>` (unsynced note copy; replaced by the outbox), `dd-board-filter`, `dd-board-col`, `dd-crm-kind`, `dd-inv-client`, `dd-mail-tab` (Chrome tab id for "open ↗").

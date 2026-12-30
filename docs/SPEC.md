@@ -31,7 +31,7 @@ Reference implementation: `legacy/index.html`. Tabs: **Today**, **Board**, **Hou
 ## Board
 - Kanban of every to-do: Backlog, Not started, In progress, Waiting, Done. Column = Done if ticked, else `col` (Backlog if missing). Unticking returns a card to its previous column.
 - Drag between and within columns (desktop); each card has a column menu ("Moved to …" toast on the phone). Click the text to edit. Switch "To-do list" = `onList`.
-- Tags: chips on cards, "+ Tag" menu, filter chips (All, each tag, Untagged), "+ New tag". A card added while filtered gets that tag. Seeded from the Work Log companies.
+- Tags: chips on cards, "+ Tag" menu, filter chips (All, each tag, Untagged), "+ New tag". A card added while filtered gets that tag. Some tags are plain free text; others mirror a CRM company or person ("Show as a tag on the Board" on its record, People tab) and keep showing that record's current name even after a rename. A to-do made from a briefing item ("→ To-do") is auto-tagged with any CRM-linked tag whose name appears in the item's text.
 - Search: card text, tags, meeting, note; all words must match; highlights; includes older Done cards. "/" or Cmd+F focuses, Esc clears.
 - Done shows 14 days; "Show older done".
 - Columns fill the window and scroll independently. Phone: one column at a time with a tab bar (counts) and left/right swipe.
@@ -48,7 +48,7 @@ Reference implementation: `legacy/index.html`. Tabs: **Today**, **Board**, **Hou
 - Delete with two-step confirm.
 
 ## People (light CRM)
-- People (name, job title, email, phone, location, LinkedIn, notes) and companies (name, website, location, hourly rate, a "Shown on the Time Tracker" checkbox, notes). Autosave. Search and filter All / People / Companies. A company is the single record for both the CRM and the time tracker/Hours — no separate company list in Settings.
+- People (name, job title, email, phone, location, LinkedIn, notes) and companies (name, website, location, hourly rate, a "Shown on the Time Tracker" checkbox, notes). Both also have a "Show as a tag on the Board" checkbox, which creates or removes the matching Board tag (blocked while any to-do still carries it); renaming a tagged record updates the tag's label everywhere. Autosave. Search and filter All / People / Companies. A company is the single record for both the CRM and the time tracker/Hours — no separate company list in Settings.
 - **Connections:** picker for an existing record or "New company/person '…'"; relationship (suggestions: works for, founder of, director of, advisor to, client of, reports to, colleague of, introduced by, investor in, partner of, plus used labels); note. Shown as a sentence "Alex Example **works for** Example Corp" on both records; Edit, Remove (confirm). A person is always the subject when linked to a company.
 - **Meeting notes** linked to the record, with "+ New note" pre-linked.
 - Delete removes the record's connections and unlinks it from notes.

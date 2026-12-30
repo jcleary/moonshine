@@ -80,8 +80,8 @@ export function renderTimes(root: HTMLElement, backToToday: () => void): () => v
     else if (target.dataset.act === "sdel") await db.doc(`sessions/${target.dataset.id}`).delete();
   };
 
-  root.addEventListener("change", (e) => void onChange(e));
-  root.addEventListener("click", (e) => void onClick(e));
+  root.addEventListener("change", onChange);
+  root.addEventListener("click", onClick);
 
   const stopSessions = watchSessions((s) => {
     sessions = s;
@@ -95,5 +95,7 @@ export function renderTimes(root: HTMLElement, backToToday: () => void): () => v
   return () => {
     stopSessions();
     stopCompanies();
+    root.removeEventListener("change", onChange);
+    root.removeEventListener("click", onClick);
   };
 }

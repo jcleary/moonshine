@@ -6,11 +6,11 @@ import { esc } from "../shared/esc.js";
 import { dayName, ymd } from "../shared/date.js";
 import { renderBriefing } from "./briefing.js";
 import { renderTimer } from "./timer.js";
-import { addTodo, onList, saveTodo, tagChips, type Todo, watchTags, watchTodos } from "./todos/shared.js";
+import { addTodo, onList, saveTodo, type Tag, tagChips, type Todo, watchTags, watchTodos } from "./todos/shared.js";
 
 export async function renderToday(root: HTMLElement, openTimes: () => void): Promise<() => void> {
   let todos: Todo[] = [];
-  let tags: string[] = [];
+  let tags: Tag[] = [];
   let showDone = false;
   let editing: string | null = null;
   let draft = "";

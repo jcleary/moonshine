@@ -289,6 +289,7 @@ export interface CollectionRef {
   where(field: string, op: WhereOp, value: unknown): CollectionRef;
   orderBy(field: string, direction?: "asc" | "desc"): CollectionRef;
   limit(n: number): CollectionRef;
+  get(): Promise<QuerySnapshot>;
   onSnapshot(onNext: (snap: QuerySnapshot) => void): () => void;
 }
 
@@ -305,6 +306,10 @@ function collectionRef(collection: string, spec: QuerySpec = { where: [] }): Col
     },
     limit(n) {
       return collectionRef(collection, { ...spec, limitTo: n });
+    },
+    async get() {
+      await ensureCacheLoaded();
+      return { docs: runQuery(collection, spec) };
     },
     onSnapshot(onNext) {
       let active = true;

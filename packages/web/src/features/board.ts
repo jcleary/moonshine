@@ -3,6 +3,7 @@
 // phone swipe-between-columns gesture is not ported (nice-to-have, not core).
 import { esc } from "../shared/esc.js";
 import {
+  addTag,
   addTodo,
   COLS,
   colOf,
@@ -10,8 +11,8 @@ import {
   matchFilter,
   moveCard,
   ordOf,
-  saveTags,
   saveTodo,
+  type Tag,
   tagChips,
   type Todo,
   watchTags,
@@ -22,7 +23,7 @@ const TOUCH = typeof matchMedia === "function" ? matchMedia("(pointer: coarse)")
 
 export function renderBoard(root: HTMLElement): () => void {
   let todos: Todo[] = [];
-  let tags: string[] = [];
+  let tags: Tag[] = [];
   let filter = localStorage.getItem("moonshine-board-filter") ?? "";
   let search = "";
   let showOldDone = false;
@@ -61,7 +62,7 @@ export function renderBoard(root: HTMLElement): () => void {
   function cardHtml(x: Todo): string {
     const k = colOf(x);
     const isEditing = editing === x.id;
-    const avail = tags.filter((t) => !(x.tags || []).includes(t));
+    const avail = tags.filter((t) => !(x.tags || []).includes(t.id));
     const from = x.meeting
       ? `<span class="note mtg" title="${esc("From " + x.meeting)}">from ${esc(x.meeting.split(",")[0]!)}</span>`
       : x.note === "from briefing"
@@ -74,7 +75,7 @@ export function renderBoard(root: HTMLElement): () => void {
         : `<button class="tt" data-act="tedit" data-id="${esc(x.id)}" title="Click to edit">${hl(x.text, search)}</button>`) +
       `<div class="kc-tags">${tagChips(tags, x, true)}` +
       (avail.length
-        ? `<select class="kc-add" data-act="addtag" data-id="${esc(x.id)}" aria-label="Add a tag"><option value="">+ Tag</option>${avail.map((t) => `<option>${esc(t)}</option>`).join("")}</select>`
+        ? `<select class="kc-add" data-act="addtag" data-id="${esc(x.id)}" aria-label="Add a tag"><option value="">+ Tag</option>${avail.map((t) => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join("")}</select>`
         : "") +
       from +
       `</div>` +
@@ -84,16 +85,18 @@ export function renderBoard(root: HTMLElement): () => void {
   }
 
   function render(): void {
-    if (filter && filter !== "__none" && !tags.includes(filter)) filter = "";
+    if (filter && filter !== "__none" && !tags.some((t) => t.id === filter)) filter = "";
     const live = todos.filter((x) => !x.done);
     const count = (fn: (x: Todo) => boolean) => live.filter(fn).length;
     $("#tagBar").innerHTML =
       chip("", "All", live.length) +
-      tags.map((t, i) => chip(t, t, count((x) => (x.tags || []).includes(t)), (["#dce2fa", "#cdeeea", "#ffdcd3", "#fff0b8", "#e9dcf7", "#dff0d0"] as const)[i % 6])).join("") +
+      tags
+        .map((t, i) => chip(t.id, t.name, count((x) => (x.tags || []).includes(t.id)), (["#dce2fa", "#cdeeea", "#ffdcd3", "#fff0b8", "#e9dcf7", "#dff0d0"] as const)[i % 6]))
+        .join("") +
       chip("__none", "Untagged", count((x) => !(x.tags || []).length)) +
       `<form class="newtag" id="newTagForm"><label for="newTag" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">New tag</label><input id="newTag" placeholder="+ New tag" maxlength="30" autocomplete="off"><button class="pill sm">Add</button></form>`;
 
-    const vis = todos.filter((x) => matchFilter(x, filter, search));
+    const vis = todos.filter((x) => matchFilter(x, filter, search, tags));
     const cutoff = Date.now() - 14 * 86400000;
     const searchActive = search.trim().length > 0;
     let older = 0;
@@ -230,9 +233,9 @@ export function renderBoard(root: HTMLElement): () => void {
       const input = root.querySelector<HTMLInputElement>("#newTag")!;
       const v = input.value.trim().slice(0, 30);
       if (!v) return;
-      if (tags.some((g) => g.toLowerCase() === v.toLowerCase())) return;
+      if (tags.some((g) => g.name.toLowerCase() === v.toLowerCase())) return;
       input.value = "";
-      void saveTags([...tags, v]);
+      void addTag(tags, v);
     }
   };
 

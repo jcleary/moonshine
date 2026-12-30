@@ -234,8 +234,7 @@ export function renderNotes(root: HTMLElement): () => void {
     growBody();
     queueSave(open, { body: $<HTMLTextAreaElement>("#nBody").value });
   });
-  root.addEventListener("click", (e) => void onClick(e));
-  root.addEventListener("change", (e) => {
+  const onChange = (e: Event) => {
     const sel = e.target as HTMLElement;
     if (sel.id !== "nMeetSel" || !open) return;
     const n = notes.find((x) => x.id === open);
@@ -244,14 +243,17 @@ export function renderNotes(root: HTMLElement): () => void {
     const m = i >= 0 ? (meetOpts[i] ?? null) : null;
     const rename = m && (!n.title || (n.meeting && n.title === n.meeting.title));
     void setNoteMeeting(open, m, rename ? m.title : undefined);
-  });
-  root.addEventListener("keydown", (e) => {
+  };
+  const onKeydown = (e: KeyboardEvent) => {
     const target = e.target as HTMLElement;
     if (target.id === "nLinkIn" && e.key === "Enter") {
       e.preventDefault();
       void linkTo((target as HTMLInputElement).value);
     }
-  });
+  };
+  root.addEventListener("click", onClick);
+  root.addEventListener("change", onChange);
+  root.addEventListener("keydown", onKeydown);
 
   const onResize = () => {
     if (open) growBody();
@@ -274,5 +276,8 @@ export function renderNotes(root: HTMLElement): () => void {
     stopNotes();
     stopNodes();
     window.removeEventListener("resize", onResize);
+    root.removeEventListener("click", onClick);
+    root.removeEventListener("change", onChange);
+    root.removeEventListener("keydown", onKeydown);
   };
 }

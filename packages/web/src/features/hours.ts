@@ -577,9 +577,9 @@ export function renderHours(root: HTMLElement): () => void {
     downloadCsv(`hours_${coName.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}_${year}-${String(month + 1).padStart(2, "0")}.csv`, toCsv(rows));
   });
 
-  root.addEventListener("submit", (e) => void onSubmit(e));
+  root.addEventListener("submit", onSubmit);
   root.addEventListener("change", onChange);
-  root.addEventListener("click", (e) => void onClick(e));
+  root.addEventListener("click", onClick);
 
   $<HTMLInputElement>("#hfDate").value = today();
   hDefaults();
@@ -596,5 +596,8 @@ export function renderHours(root: HTMLElement): () => void {
   return () => {
     stopWorklog();
     stopCompanies();
+    root.removeEventListener("submit", onSubmit);
+    root.removeEventListener("change", onChange);
+    root.removeEventListener("click", onClick);
   };
 }

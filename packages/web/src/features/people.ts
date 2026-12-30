@@ -21,7 +21,9 @@ import {
 } from "./people/shared.js";
 import { esc } from "../shared/esc.js";
 import { goToNote, takePendingPersonId } from "../shared/handoff.js";
+import { toast } from "../shared/toast.js";
 import { newNote, noteWhen, type Note, watchNotes } from "./notes/shared.js";
+import { addTag, removeTag, renameTag, type Tag, tagUsage, watchTags } from "./todos/shared.js";
 
 const REL_PRESETS = ["works for", "founder of", "director of", "advisor to", "client of", "reports to", "colleague of", "introduced by", "investor in", "partner of"];
 
@@ -29,6 +31,7 @@ export function renderPeople(root: HTMLElement): () => void {
   let nodes: CrmNode[] = [];
   let links: CrmLink[] = [];
   let notes: Note[] = [];
+  let tags: Tag[] = [];
   let open: string | null = null;
   let kind: "all" | "person" | "company" = (localStorage.getItem("ms-crm-kind") as "all" | "person" | "company" | null) || "all";
   let query = "";
@@ -40,7 +43,7 @@ export function renderPeople(root: HTMLElement): () => void {
     <main class="wrap wide" id="peopleView">
       <div class="notes" id="crm">
         <aside class="npane" aria-label="People and companies">
-          <div class="nhead"><h1>People</h1><span class="row" style="gap:6px"><button class="pill dark sm" id="cNewP">+ Person</button><button class="pill sm" id="cNewC">+ Company</button></span></div>
+          <div class="nhead"><h1>CRM</h1><span class="row" style="gap:6px"><button class="pill dark sm" id="cNewP">+ Person</button><button class="pill sm" id="cNewC">+ Company</button></span></div>
           <input type="search" class="f" id="cSearch" placeholder="Search people and companies" autocomplete="off">
           <div class="cfilter" id="cFilter" role="group" aria-label="Show"></div>
           <div class="nlist" id="cList" role="list"></div>
@@ -80,7 +83,20 @@ export function renderPeople(root: HTMLElement): () => void {
     $("#cForm").innerHTML =
       `<div class="nbar"><button class="link nback" data-act="cback">← People</button><span class="ckind${person ? "" : " company"}">${person ? "Person" : "Company"}</span><span class="nsaved" id="cSaved" role="status"></span><button class="pill sm" data-act="cdel">Delete</button></div>` +
       `<input class="ntitle" data-field="name" placeholder="${person ? "Full name" : "Company name"}" aria-label="Name" maxlength="150" autocomplete="off">` +
-      `<div class="cfields">${person ? field("role", "Job title", "text", "e.g. CTO") + field("email", "Email", "email", "name@company.com") + field("phone", "Phone", "tel") + field("location", "Location", "text") + field("linkedin", "LinkedIn", "url", "https://linkedin.com/in/…", true) : field("website", "Website", "url", "https://…") + field("location", "Location", "text") + field("hourlyRate", "Hourly rate (£)", "number", "e.g. 75") + checkField("onTimer", "Shown on the Time Tracker")}</div>` +
+      `<div class="cfields">${
+        person
+          ? field("role", "Job title", "text", "e.g. CTO") +
+            field("email", "Email", "email", "name@company.com") +
+            field("phone", "Phone", "tel") +
+            field("location", "Location", "text") +
+            field("linkedin", "LinkedIn", "url", "https://linkedin.com/in/…", true) +
+            checkField("isTag", "Show as a tag on the Board")
+          : field("website", "Website", "url", "https://…") +
+            field("location", "Location", "text") +
+            field("hourlyRate", "Hourly rate (£)", "number", "e.g. 75") +
+            checkField("onTimer", "Shown on the Time Tracker") +
+            checkField("isTag", "Show as a tag on the Board")
+      }</div>` +
       `<div class="csec"><h2>Notes</h2><textarea class="cabout" data-field="about" aria-label="Notes about ${esc(x.name || "")}" placeholder="Anything worth remembering…"></textarea></div>` +
       `<div class="csec"><h2>Connections <span class="n" id="cConnN"></span></h2><div class="cconn" id="cConn"></div>` +
       `<form class="cadd" id="cAdd"><input class="f" id="cTo" list="cNodeList" placeholder="${person ? "Company or person" : "Person or company"}" aria-label="Connect to" autocomplete="off">` +
@@ -139,6 +155,10 @@ export function renderPeople(root: HTMLElement): () => void {
 
   function render(): void {
     const q = query.toLowerCase().trim();
+    $("#cNodeList").innerHTML = nodes
+      .filter((n) => n.name && n.id !== open)
+      .map((n) => `<option value="${esc(n.name)}">`)
+      .join("");
     const count = (k: string) => nodes.filter((x) => k === "all" || x.type === k).length;
     $("#cFilter").innerHTML = ([
       ["all", "All"],
@@ -185,7 +205,31 @@ export function renderPeople(root: HTMLElement): () => void {
     const x = open && cNode(nodes, open);
     if (!f || !x) return;
     const value = el instanceof HTMLInputElement && el.dataset.check ? el.checked : f === "hourlyRate" ? (el.value === "" ? null : Number(el.value)) : el.value;
+    if (f === "isTag") {
+      const linked = tags.find((t) => t.crmRef === x.id);
+      if (value) {
+        const clash = tags.find((t) => t.id === (x.name || "Unnamed") && t.crmRef !== x.id);
+        if (clash) {
+          toast(`A tag named "${x.name}" already exists.`);
+          (el as HTMLInputElement).checked = false;
+          return;
+        }
+        if (!linked) await addTag(tags, x.name || "Unnamed", x.id);
+      } else if (linked) {
+        const n = await tagUsage(linked.id);
+        if (n) {
+          toast(`Can't hide: ${n} card${n > 1 ? "s" : ""} still use${n > 1 ? "" : "s"} this tag.`);
+          (el as HTMLInputElement).checked = true;
+          return;
+        }
+        await removeTag(linked.id);
+      }
+    }
     await updateNode(x.id, { [f]: value } as Partial<CrmNode>);
+    if (f === "name") {
+      const linked = tags.find((t) => t.crmRef === x.id);
+      if (linked && linked.name !== value) await renameTag(linked.id, String(value));
+    }
     if (f === "name" || f === "role") {
       const a = document.activeElement;
       render();
@@ -247,8 +291,13 @@ export function renderPeople(root: HTMLElement): () => void {
         return;
       }
       const id = open!;
-      open = null;
-      await deleteNode(id, links, notes);
+      delArmed = false;
+      try {
+        await deleteNode(id, links, notes, nodes);
+        open = null;
+      } catch (e) {
+        toast(e instanceof Error ? e.message : "Couldn't delete.");
+      }
     }
     render();
   };
@@ -277,9 +326,9 @@ export function renderPeople(root: HTMLElement): () => void {
     query = $<HTMLInputElement>("#cSearch").value;
     render();
   });
-  root.addEventListener("input", (e) => void onInput(e));
-  root.addEventListener("submit", (e) => void onSubmit(e));
-  root.addEventListener("click", (e) => void onClick(e));
+  root.addEventListener("input", onInput);
+  root.addEventListener("submit", onSubmit);
+  root.addEventListener("click", onClick);
 
   const stopNodes = watchNodes((n) => {
     nodes = n;
@@ -295,10 +344,17 @@ export function renderPeople(root: HTMLElement): () => void {
     notes = n;
     render();
   });
+  const stopTags = watchTags((t) => {
+    tags = t;
+  });
 
   return () => {
     stopNodes();
     stopLinks();
     stopNotes();
+    stopTags();
+    root.removeEventListener("input", onInput);
+    root.removeEventListener("submit", onSubmit);
+    root.removeEventListener("click", onClick);
   };
 }

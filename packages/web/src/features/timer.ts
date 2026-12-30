@@ -172,8 +172,8 @@ export function renderTimer(root: HTMLElement, openTimes: () => void): () => voi
     }
   };
 
-  root.addEventListener("click", (e) => void onClick(e));
-  overlay.addEventListener("click", (e) => void onOverlayClick(e));
+  root.addEventListener("click", onClick);
+  overlay.addEventListener("click", onOverlayClick);
 
   const stopSessions = watchSessions((s) => {
     sessions = s;
@@ -191,5 +191,6 @@ export function renderTimer(root: HTMLElement, openTimes: () => void): () => voi
     stopCompanies();
     clearInterval(tick);
     overlay.remove();
+    root.removeEventListener("click", onClick);
   };
 }

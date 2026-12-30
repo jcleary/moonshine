@@ -4,7 +4,7 @@
 // mean today, so browsing an older briefing for reference doesn't change
 // the page's own heading (legacy changes #dayTitle itself; that coupling
 // isn't carried over).
-import { addTodo } from "./todos/shared.js";
+import { addTodo, matchCompanyTags, type Tag, watchTags } from "./todos/shared.js";
 import { archiveItem, respondInvite, retryPending } from "./briefing/actions.js";
 import { openMailLink } from "./briefing/chrome-tab.js";
 import { type Day, LABEL, openCount, RSVP_LABEL, setItemStatus, watchDays } from "./briefing/shared.js";
@@ -13,6 +13,7 @@ import { esc } from "../shared/esc.js";
 
 export function renderBriefing(root: HTMLElement): () => void {
   let days: Day[] = [];
+  let tags: Tag[] = [];
   let viewDay: string | null = null;
   let showDone = false;
   let expanded = new Set<string>();
@@ -102,7 +103,8 @@ export function renderBriefing(root: HTMLElement): () => void {
         const day = days.find((d) => d.id === b.dataset.day);
         const it = day?.items.find((i) => i.id === b.dataset.id);
         if (it) {
-          await addTodo(it.title, { note: "from briefing", fromItem: `${day!.id}/${it.id}` });
+          const tagIds = matchCompanyTags(tags, `${it.title} ${it.detail}`);
+          await addTodo(it.title, { note: "from briefing", fromItem: `${day!.id}/${it.id}`, ...(tagIds.length ? { tags: tagIds } : {}) });
           await setItemStatus(day!.id, it.id, "moved");
         }
       } else if (a === "archive" || a === "undo" || a === "rsvp") {
@@ -135,7 +137,7 @@ export function renderBriefing(root: HTMLElement): () => void {
       render();
     }
   };
-  root.addEventListener("click", (e) => void onClick(e));
+  root.addEventListener("click", onClick);
 
   let retriedOnMount = false;
   const stopDays = watchDays((d) => {
@@ -148,9 +150,12 @@ export function renderBriefing(root: HTMLElement): () => void {
   });
   const onOnline = () => void retryPending(days);
   window.addEventListener("online", onOnline);
+  const stopTags = watchTags((t) => (tags = t));
 
   return () => {
     stopDays();
     window.removeEventListener("online", onOnline);
+    stopTags();
+    root.removeEventListener("click", onClick);
   };
 }
