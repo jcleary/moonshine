@@ -85,9 +85,14 @@ interface RemoteDoc {
   seq: number;
 }
 
-async function applyPulledDoc(doc: RemoteDoc, pendingOutbox: Map<string, { updatedAt: number }>): Promise<void> {
-  const pending = pendingOutbox.get(`${doc.collection}/${doc.id}`) ?? null;
-  if (shouldApplyPulledDoc(doc, pending)) {
+// Checked against the live local doc, not a snapshot taken at the start of
+// pullOnce(): a concurrent write (e.g. retryPending(), running off the same
+// "online" event as this sync()) can queue newer outbox ops while this
+// pull's own request is in flight. A snapshot taken before that would miss
+// them and let this pull clobber them with the server's older copy.
+async function applyPulledDoc(doc: RemoteDoc): Promise<void> {
+  const local = getLocalDoc(doc.collection, doc.id);
+  if (shouldApplyPulledDoc(doc, local ? { updatedAt: local.updatedAt } : null)) {
     await applyRemoteDoc(doc.collection, doc.id, doc.data, doc.updatedAt, doc.deleted);
   }
 }
@@ -114,13 +119,12 @@ export async function flushOutbox(): Promise<void> {
 
 export async function pullOnce(): Promise<void> {
   if (!(await getDeviceToken())) return;
-  const pendingOutbox = new Map((await readOutbox()).map((op) => [`${op.collection}/${op.id}`, { updatedAt: op.updatedAt }]));
   let since = getSeq();
   for (;;) {
     const res = await api(`/sync?since=${since}&limit=${PULL_LIMIT}`);
     if (!res.ok) return;
     const { docs, seq, more } = (await res.json()) as { docs: RemoteDoc[]; seq: number; more: boolean };
-    for (const doc of docs) await applyPulledDoc(doc, pendingOutbox);
+    for (const doc of docs) await applyPulledDoc(doc);
     since = seq;
     setSeq(seq);
     if (!more) break;
