@@ -1,6 +1,6 @@
 # Integrations
 
-Every external call the legacy app makes, and what replaces it. In the new app **only the Worker talks to third parties**; the apps call the Worker. Composio is called over its REST API with a secret API key (`wrangler secret put COMPOSIO_API_KEY`).
+Every external call the legacy app makes, and what replaces it. In the new app **only the Worker talks to third parties**; the apps call the Worker. Composio is called over its REST API with a secret API key (`wrangler secret put COMPOSIO_API_KEY`). The briefing scheduled task (BRIEFING_TASK.md) is no exception: it reads mail and calendars through the Worker's own `list_inbox`/`list_invites` MCP tools, not by holding its own Composio connector.
 
 **Nothing account-specific is hard-coded.** Which mailboxes and calendars exist, their email addresses, their Composio connected accounts, the FreeAgent subdomain and the client mapping all come from the user's config (`settings/config`, see CONFIG.md). Code loops over `config.accounts`.
 

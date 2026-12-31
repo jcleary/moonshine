@@ -58,7 +58,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
     return handleCreateInvoice(request, env, executeTool);
   }
   if (url.pathname === "/mcp") {
-    return handleMcp(request, env);
+    return handleMcp(request, env, executeTool);
   }
 
   return Response.json({ error: "not found" }, { status: 404 });

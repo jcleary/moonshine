@@ -17,6 +17,8 @@ In the legacy setup a **Claude scheduled task** (weekdays, early morning, user's
 Item and invite shapes: see DATA_MODEL.md.
 
 ## New setup (phase 5)
-- The Worker serves a small **MCP endpoint** (Cloudflare remote MCP) with token auth, added to claude.ai as a custom connector, exposing e.g. `get_config()`, `get_doc(path)`, `put_doc(path, data, updated_at)` (through the same LWW/seq logic as sync) and `list_docs(collection, since?)`, limited to `days/`, `todos/` and reading `settings/config`.
-- The scheduled task prompt calls `get_config()` first and reads accounts, owner and clients from it, then uses Composio for mail and calendars.
-- Alternative: a Worker cron that calls the Anthropic API with Composio tools. More work, as it would rebuild the orchestration the scheduled task gives for free.
+- The Worker serves a small **MCP endpoint** (Cloudflare remote MCP) with token auth, added to claude.ai as a custom connector, exposing `get_config()`, `get_doc(path)`, `put_doc(path, data, updated_at)` (through the same LWW/seq logic as sync), `list_docs(collection, since?)` (limited to `days/`, `todos/` and reading `settings/config`), and two mail/calendar reads: `list_inbox(since)` and `list_invites(days?)`.
+- `list_inbox`/`list_invites` are the Worker's own Composio calls (same client `mail.ts`/`calendar.ts` use for archive/RSVP), normalised across Gmail/Outlook/Google Calendar. The scheduled task still does all the judgement (urgency, ops-mail detection, which invites need a reply, clash detection) — it just gets raw mail/events from Moonshine instead of fetching them itself, so **only Moonshine needs a Composio connection; the scheduled task needs none of its own.**
+- This matches CLAUDE.md's original decision ("every external call via Composio, called only from the Worker") — the scheduled task calling Composio directly for mail/calendar was a stopgap from before these two tools existed.
+- The scheduled task prompt calls `get_config()` first and reads accounts, owner and clients from it.
+- Alternative: a Worker cron that calls the Anthropic API directly. More work, as it would rebuild the orchestration the scheduled task gives for free.

@@ -7,9 +7,11 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { listInbox, listInvites, type Env as BriefingEnv } from "./briefing.js";
+import { type ComposioClient } from "./composio.js";
 import { loadConfig, type Env as ConfigEnv } from "./config.js";
 
-export interface Env extends ConfigEnv {
+export interface Env extends ConfigEnv, BriefingEnv {
   DB: D1Database;
 }
 
@@ -29,13 +31,46 @@ function text(value: unknown, isError = false) {
   return { content: [{ type: "text" as const, text: JSON.stringify(value) }], isError };
 }
 
-function buildServer(env: Env): McpServer {
+function buildServer(env: Env, execute: ComposioClient): McpServer {
   const server = new McpServer({ name: "moonshine", version: "1.0.0" });
 
   server.registerTool(
     "get_config",
     { description: "Read settings/config: owner, timezone, aliases, mail/calendar accounts, FreeAgent clients.", inputSchema: z.object({}) },
     async () => text(await loadConfig(env)),
+  );
+
+  server.registerTool(
+    "list_inbox",
+    {
+      description:
+        "Mail still in the inbox, received since the given time, across every configured mail account. Moonshine does the Composio call; this never needs its own Composio connector. Pass gmailQuery for a one-off raw Gmail search instead (e.g. chat-notification emails: 'from:chat-noreply@google.com -in:inbox') — applies to gmail accounts only, outlook accounts are skipped for that call.",
+      inputSchema: z.object({
+        since: z.string().describe("ISO 8601 timestamp; only mail received at or after this instant is returned, unless gmailQuery is given"),
+        gmailQuery: z.string().optional(),
+      }),
+    },
+    async ({ since, gmailQuery }) => {
+      const config = await loadConfig(env);
+      if (!config) return text([]);
+      const sinceMs = Date.parse(since);
+      if (isNaN(sinceMs)) return text({ error: "since must be a valid ISO 8601 timestamp" }, true);
+      return text(await listInbox(config, sinceMs, env, execute, gmailQuery));
+    },
+  );
+
+  server.registerTool(
+    "list_invites",
+    {
+      description:
+        "Every calendar event (not just ones needing a reply) in the next N days, across every configured calendar, with each event's responseStatus (needsAction/accepted/declined/tentative/organizer/none). Use this to work out which invites need a reply and whether they clash with anything already accepted.",
+      inputSchema: z.object({ days: z.number().optional().describe("how many days ahead to look; default 21") }),
+    },
+    async ({ days }) => {
+      const config = await loadConfig(env);
+      if (!config) return text([]);
+      return text(await listInvites(config, days ?? 21, env, execute));
+    },
   );
 
   server.registerTool(
@@ -91,10 +126,10 @@ function buildServer(env: Env): McpServer {
 }
 
 /** `ALL /mcp`: a fresh stateless transport per request (the SDK forbids reusing one across requests). */
-export async function handleMcp(request: Request, env: Env): Promise<Response> {
+export async function handleMcp(request: Request, env: Env, execute: ComposioClient): Promise<Response> {
   // enableJsonResponse: a Worker can't hold an SSE stream open across a request.
   const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
-  const server = buildServer(env);
+  const server = buildServer(env, execute);
   await server.connect(transport);
   return transport.handleRequest(request);
 }
