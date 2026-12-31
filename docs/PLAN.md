@@ -59,9 +59,10 @@ Single user. The legacy claude.ai artifact stays live until phase 7.
 - Update the scheduled task prompt (BRIEFING_TASK.md) to read config and write through it.
 - **Done when:** a weekday run writes `days/YYYY-MM-DD` and meeting to-dos that appear in the app.
 
-### Phase 6: Android
+### Phase 6: Android — done for now
 - Tauri Android build with the existing phone layouts. No desktop-only features.
 - **Done when:** installs on the owner's phone, works offline, syncs with the Mac.
+- A debug APK builds and installs; device-token storage uses the real Android Keystore (not a mock). Not rebuilt since (doesn't have any work done on macOS after that build, CRM tags and the listener-leak fix included) and offline sync with the Mac hasn't been verified on a real install. Deferred: the owner will ask for a fresh APK when ready to put it back on the phone.
 
 ### Phase 7: Switch over
 - Final export from the artifact, re-import (or a delta), move the briefing task, a week of daily use, then retire the artifact.

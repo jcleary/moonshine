@@ -40,6 +40,12 @@ Read these before writing code:
 - **Safety:** the app never sends email, never responds to invites without a click, never sends invoices (drafts only), and asks before deleting anything (two-step confirm).
 - **Tests:** Vitest for logic (sync, LWW merge, week grouping, invoice lines, meeting matching, timer heal); Testing Library for UI; Miniflare/wrangler for the Worker. Fictional fixtures only.
 
+## Versions and releases
+
+- A version bump happens once per round of work, not once per change. The first time you rebuild the app after the last release, bump the patch version in `apps/desktop/src-tauri/tauri.conf.json` (and the Android project, once that's built again); every further local rebuild/reinstall while the owner is still testing that round keeps the same number.
+- Only cut a GitHub Release when the owner asks for one ("do a release", "ship it", etc.) — that request is itself the go-ahead to publish, no separate confirmation needed. Then: write a changelog from the commits since the last release tag, build the artifacts being released (the macOS app; the Android APK only if the owner also asked for a fresh one), `git tag vX.Y.Z` and push it, and `gh release create` with that changelog and the built artifacts attached.
+- Don't cut a release off the back of an ordinary "commit and push" or a version bump alone — those are separate asks.
+
 ## Repo layout (target)
 
 ```

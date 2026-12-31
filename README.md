@@ -82,7 +82,7 @@ Creating a real Cloudflare D1 database and deploying the Worker are separate, de
 
 ## Status
 
-Being rebuilt in the open from a working single-file prototype. Phases 0–5 (web app, desktop shell, Composio integrations, briefing MCP endpoint) are done and running against the real deployed Worker; phase 6 (Android) is in progress — a debug build runs on a real phone, offline sync with the Mac still being verified. See `docs/PLAN.md` for the detailed phase log.
+Being rebuilt in the open from a working single-file prototype. Phases 0–6 (web app, desktop shell, Composio integrations, briefing MCP endpoint, a debug Android build) are done; phase 7 (switching over from the old prototype for good) hasn't started. See `docs/PLAN.md` for the detailed phase log.
 
 ## Licence
 MIT. See `LICENSE`.
